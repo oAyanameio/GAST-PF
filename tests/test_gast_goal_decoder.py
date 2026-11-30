@@ -2,12 +2,12 @@ import sys
 from pathlib import Path
 
 import torch
+import torch.nn.functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.model.layers.goal_guided_decoder import GoalGuidedDecoder
-from src.utils.LaplaceNLLLoss import LaplaceNLLLoss
-from src.model.trajectory_loss import final_consistent_loss
+from src.model.trajectory_loss import metric_aligned_coverage_loss
 
 
 def _goal_batch():
@@ -69,7 +69,7 @@ def test_goal_guidance_can_be_disabled_for_direct_trajectory_decoding():
     assert torch.isfinite(output["scales"]).all()
 
 
-def test_goal_guided_decoder_backpropagates_through_endpoint_and_trajectory_heads():
+def test_metric_aligned_loss_backpropagates_through_trajectory_but_not_scale_or_scores():
     decoder = GoalGuidedDecoder(
         future_steps=3, dim=16, num_modes=2, num_heads=4, dt=0.4
     )
@@ -79,88 +79,124 @@ def test_goal_guided_decoder_backpropagates_through_endpoint_and_trajectory_head
         _goal_batch(),
         actor_padding_mask=torch.zeros(2, 3, dtype=torch.bool),
     )
-    target = torch.randn(2, 3, 2)
-    loss = LaplaceNLLLoss().compute(
+    data = {
+        "target": torch.randn(2, 3, 3, 2),
+        "target_mask": torch.ones(2, 3, 3, dtype=torch.bool),
+    }
+    loss, _ = metric_aligned_coverage_loss(
         {
-            "traj": output["trajectories"],
-            "scale": output["scales"],
-            "probs": output["scores"],
+            "y_hat": output["trajectories"],
+            "new_y_hat": None,
+            "y_hat_others": torch.zeros(2, 2, 3, 2),
         },
-        target,
+        data,
     )
-    loss = loss + output["trajectories"].square().mean()
     loss.backward()
 
     assert decoder.endpoint_head[-1].weight.grad is not None
     assert decoder.trajectory_head[-1].weight.grad is not None
-    assert decoder.trajectory_scale_head[-1].weight.grad is not None
+    assert decoder.trajectory_scale_head[-1].weight.grad is None
+    assert decoder.mode_score_head[-1].weight.grad is None
 
 
-def test_final_consistent_loss_matches_goal_and_non_goal_output_contracts():
-    torch.manual_seed(11)
-    batch_size, modes, steps = 2, 3, 4
-    target = torch.randn(batch_size, 2, steps, 2)
-    prediction = torch.randn(batch_size, modes, steps, 2, requires_grad=True)
-    scale = (torch.rand(batch_size, modes, steps, 2) + 1.1).requires_grad_()
-    logits = torch.randn(batch_size, modes, requires_grad=True)
-    others = torch.randn(batch_size, 1, steps, 2, requires_grad=True)
-    data = {
-        "target": target,
-        "target_mask": torch.ones(batch_size, 2, steps, dtype=torch.bool),
-    }
-    common = {
-        "y_hat": prediction,
-        "pi": logits,
-        "scal": scale,
-        "new_y_hat": prediction,
-        "new_pi": logits,
-        "scal_new": scale,
-        "y_hat_others": others,
-    }
-    baseline_loss, baseline_logs = final_consistent_loss(
-        common, data, LaplaceNLLLoss()
-    )
-    goal_out = {
-        **common,
-        "goal_endpoints": prediction[..., -1, :].detach().clone(),
-    }
-    goal_loss, goal_logs = final_consistent_loss(
-        goal_out, data, LaplaceNLLLoss()
-    )
-
-    assert torch.allclose(baseline_loss, goal_loss)
-    assert baseline_logs.keys() == goal_logs.keys()
-    goal_loss.backward()
-    assert scale.grad is not None
-    assert torch.isfinite(scale.grad).all()
-
-
-def test_goal_classification_uses_full_trajectory_best_mode():
+def test_metric_aligned_loss_uses_ade_for_mode_assignment():
     target = torch.zeros(1, 1, 4, 2)
     prediction = torch.tensor(
         [[
             [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [2.0, 0.0]],
-            [[1.0, 0.0], [1.0, 0.0], [1.0, 0.0], [0.0, 0.0]],
+            [[0.8, 0.0], [0.8, 0.0], [0.8, 0.0], [0.0, 0.0]],
         ]]
     )
-    logits = torch.tensor([[2.0, -1.0]])
-    scale = torch.ones(1, 2, 4, 2)
     data = {
         "target": target,
         "target_mask": torch.ones(1, 1, 4, dtype=torch.bool),
     }
-    output = {
-        "y_hat": prediction,
-        "pi": logits,
-        "scal": scale,
-        "new_y_hat": prediction,
-        "new_pi": logits,
-        "scal_new": scale,
-        "y_hat_others": torch.zeros(1, 0, 4, 2),
-        "goal_endpoints": prediction[..., -1, :],
-    }
-
-    assert torch.allclose(
-        final_consistent_loss(output, data, LaplaceNLLLoss())[1]["cls_loss"],
-        torch.nn.functional.cross_entropy(logits, torch.tensor([0]), label_smoothing=0.2),
+    loss, logs = metric_aligned_coverage_loss(
+        {
+            "y_hat": prediction,
+            "new_y_hat": None,
+            "y_hat_others": torch.zeros(1, 0, 4, 2),
+            "pi": torch.tensor([[100.0, -100.0]]),
+            "scal": torch.full((1, 2, 4, 2), 999.0),
+        },
+        data,
     )
+
+    expected = F.smooth_l1_loss(
+        prediction[:, 0],
+        target[:, 0],
+        reduction="none",
+    ).mean()
+    assert torch.allclose(loss, expected)
+    assert torch.allclose(logs["assignment_ade"], torch.tensor(0.5))
+    assert torch.allclose(logs["assignment_fde"], torch.tensor(2.0))
+
+
+def test_metric_aligned_loss_ignores_probability_and_scale_outputs():
+    torch.manual_seed(11)
+    target = torch.randn(2, 1, 4, 2)
+    prediction = torch.randn(2, 3, 4, 2)
+    data = {
+        "target": target,
+        "target_mask": torch.ones(2, 1, 4, dtype=torch.bool),
+    }
+    base = {
+        "y_hat": prediction,
+        "new_y_hat": None,
+        "y_hat_others": torch.zeros(2, 0, 4, 2),
+    }
+    first, _ = metric_aligned_coverage_loss(
+        {
+            **base,
+            "pi": torch.randn(2, 3),
+            "scal": torch.rand(2, 3, 4, 2),
+        },
+        data,
+    )
+    second, _ = metric_aligned_coverage_loss(
+        {
+            **base,
+            "pi": torch.randn(2, 3) * 100.0,
+            "scal": torch.full((2, 3, 4, 2), 1e-6),
+        },
+        data,
+    )
+    assert torch.allclose(first, second)
+
+
+def test_metric_aligned_loss_trains_neighbor_auxiliary_prediction_and_handles_empty_neighbors():
+    prediction = torch.randn(2, 2, 4, 2, requires_grad=True)
+    others = torch.randn(2, 1, 4, 2, requires_grad=True)
+    data = {
+        "target": torch.randn(2, 2, 4, 2),
+        "target_mask": torch.ones(2, 2, 4, dtype=torch.bool),
+    }
+    loss, logs = metric_aligned_coverage_loss(
+        {
+            "y_hat": prediction,
+            "new_y_hat": None,
+            "y_hat_others": others,
+        },
+        data,
+        others_loss_weight=0.1,
+    )
+    loss.backward()
+    assert prediction.grad is not None
+    assert others.grad is not None
+    assert torch.isfinite(prediction.grad).all()
+    assert torch.isfinite(others.grad).all()
+    assert logs["others_reg_loss"].item() > 0
+
+    empty_loss, empty_logs = metric_aligned_coverage_loss(
+        {
+            "y_hat": prediction.detach(),
+            "new_y_hat": None,
+            "y_hat_others": torch.zeros(2, 0, 4, 2),
+        },
+        {
+            "target": data["target"][:, :1],
+            "target_mask": data["target_mask"][:, :1],
+        },
+    )
+    assert torch.isfinite(empty_loss)
+    assert empty_logs["others_reg_loss"].item() == 0.0

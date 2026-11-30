@@ -4,9 +4,8 @@ import torch.nn as nn
 from torchmetrics import MetricCollection
 from src.metrics import minADE, minFDE
 from src.utils.optim import WarmupCosLR
-from src.utils.LaplaceNLLLoss import LaplaceNLLLoss
 from .trajectory_forecaster import TrajectoryForecaster
-from .trajectory_loss import final_consistent_loss
+from .trajectory_loss import metric_aligned_coverage_loss
 
 
 class ForecastingLightningModule(pl.LightningModule):
@@ -42,7 +41,6 @@ class ForecastingLightningModule(pl.LightningModule):
                 f"minFDE{num_modes}": minFDE(k=num_modes),
             }
         )
-        self.laplace_loss = LaplaceNLLLoss()
         self.val_metrics = metrics.clone(prefix="val_")
         self.val_metrics_new = metrics.clone(prefix="val_new_")
 
@@ -56,19 +54,16 @@ class ForecastingLightningModule(pl.LightningModule):
     def forward(self, data):
         return self.net(data)
 
-    def _cal_loss_final_consistent(self, out, data, tag=''):
-        return final_consistent_loss(
+    def _cal_loss_metric_aligned(self, out, data, tag=''):
+        return metric_aligned_coverage_loss(
             out=out,
             data=data,
-            laplace_loss=self.laplace_loss,
-            endpoint_loss_weight=self.net.goal_endpoint_loss_weight,
-            mode_diversity_loss_weight=self.net.mode_diversity_loss_weight,
-            mode_diversity_margin=self.net.mode_diversity_margin,
+            others_loss_weight=self.net.others_loss_weight,
             tag=tag,
         )
 
     def cal_loss(self, out, data, tag=''):
-        return self._cal_loss_final_consistent(out, data, tag=tag)
+        return self._cal_loss_metric_aligned(out, data, tag=tag)
 
     def training_step(self, data, batch_idx):
         out = self(data)

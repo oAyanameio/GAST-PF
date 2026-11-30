@@ -21,9 +21,7 @@ class TrajectoryForecaster(nn.Module):
         obs_len: int = 8,
         encoder_depth: int = 4,
         interaction_operator: str = "max",
-        goal_endpoint_loss_weight: float = 1.0,
-        mode_diversity_loss_weight: float = 0.05,
-        mode_diversity_margin: float = 0.5,
+        others_loss_weight: float = 0.1,
         use_interaction_bias: bool = True,
         use_source_filter: bool = True,
         use_observation_prior_strength_modulation: bool = True,
@@ -35,9 +33,7 @@ class TrajectoryForecaster(nn.Module):
         self.num_modes = num_modes
         self.dt = dt
         self.obs_len = obs_len
-        self.goal_endpoint_loss_weight = float(goal_endpoint_loss_weight)
-        self.mode_diversity_loss_weight = float(mode_diversity_loss_weight)
-        self.mode_diversity_margin = float(mode_diversity_margin)
+        self.others_loss_weight = float(others_loss_weight)
         self.use_interaction_bias = bool(use_interaction_bias)
         self.use_source_filter = bool(use_source_filter)
         self.use_observation_prior_strength_modulation = bool(

@@ -20,11 +20,8 @@ target:
     use_observation_prior_strength_modulation: true
     use_observation_prior_strength_history_aggregation: true
     use_goal_guidance: true
-    # Endpoint-guided decoding and trajectory-aware mode ranking are
-    # intrinsic parts of GAST, not a separate model variant.
-    goal_endpoint_loss_weight: 1.0
-    mode_diversity_loss_weight: 0.05
-    mode_diversity_margin: 0.5
+    # Best-of-K trajectory coverage and neighbor auxiliary loss.
+    others_loss_weight: 0.1
   pretrained_weights: ${pretrained_weights}
   lr: ${lr}
   weight_decay: ${weight_decay}

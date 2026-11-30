@@ -6,8 +6,8 @@
 
 | 文档 | 内容 | 当前结果 |
 |---|---|---|
-| [实验总汇总](实验总汇总.md) | 当前 GAST 五场景结果、六个外部方法对比与三档缺失程度分层 | 同 revision 完整轮次 Avg minADE20/minFDE20 = 0.3168/0.4831；共 7 种方法完整 |
-| [TrajGap-Bench 榜单](trajgap_bench_leaderboard.md) | 从各方法 `results.json` 生成的逐场景、Avg、三档分层与精确等级附录 | GAST 对 MoFlow Avg minADE20/minFDE20 改善 9.4%/7.6% |
+| [实验总汇总](实验总汇总.md) | GAST 五场景结果、六个外部方法对比与三档缺失程度分层 | GAST 的 0.3168/0.4831 为旧版 `final_consistent` 历史基线；新版损失结果待完整重跑 |
+| [TrajGap-Bench 榜单](trajgap_bench_leaderboard.md) | 从各方法 `results.json` 生成的逐场景、Avg、三档分层与精确等级附录 | 当前生成脚本仅接受 `best-of-k-coverage-v2` 的 GAST 结果；现有表格仍是旧基线 |
 | [TrajGap 数据集分布](trajgap_dataset_distribution.md) | 五个场景的 TrajGap train/test/validation focal 轨迹样本数 | 含可复现的 PNG/PDF 分组柱状图和逐场景计数 |
 | [完整数据基线对比](完整数据基线对比.md) | ETH/UCY Clean GAST 结果及公开文献参考；和 TrajGap-Bench 缺失历史主榜分开 | GAST Clean Avg 0.2260/0.3927 |
 

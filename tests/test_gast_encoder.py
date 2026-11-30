@@ -223,9 +223,7 @@ def test_current_gast_checkpoint_loads_into_gast(tmp_path):
             "model": {
                 **{
                     "num_modes": 4,
-                    "goal_endpoint_loss_weight": 1.0,
-                    "mode_diversity_loss_weight": 0.05,
-                    "mode_diversity_margin": 0.5,
+                    "others_loss_weight": 0.1,
                 }
             }
         },

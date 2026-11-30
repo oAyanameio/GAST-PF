@@ -25,8 +25,8 @@ GAST
 └── 终点引导解码器
     ├── 使用末次有效观测信息和实际预测间隔
     ├── 多模态终点预测与未来轨迹生成
-    ├── final-consistent loss
-    └── mode diversity regularization
+    └── 指标对齐的 best-of-K 轨迹覆盖目标
+        └── masked Smooth L1 + 0.1 邻居辅助预测
 ```
 
 终点引导解码和轨迹级模式排序是 GAST 的内置设计，不单独注册为第二个模型。当前仓库的自有训练与评估入口只实现 GAST。
@@ -149,7 +149,7 @@ TrajGap-Bench 正式主榜只报告两个指标：
 
 ### 4.1 结果说明
 
-完整逐场景、宏/微平均、三档缺失分层和附录精确等级表由 [`docs/results/trajgap_bench_leaderboard.md`](docs/results/trajgap_bench_leaderboard.md) 自动生成并维护。正式结果采用五场景 manifest revision 一致的完整 GAST 轮次，宏平均 `minADE20/minFDE20` 为 **0.3168/0.4831**；MoFlow 为 **0.3496/0.5227**。六个外部对照均完成五场景。其他结果因场景间 revision 不一致，不合并为完整轮次。
+完整逐场景、宏/微平均、三档缺失分层和附录精确等级表由 [`docs/results/trajgap_bench_leaderboard.md`](docs/results/trajgap_bench_leaderboard.md) 自动生成并维护。当前文档中的 GAST 数值 **0.3168/0.4831** 来自旧版 `final_consistent` 目标，仅作为历史基线；新版 `best-of-k-coverage-v2` 尚未完成可用于定稿的五场景确认轮次，因此不能把该数值归因于当前损失。
 
 ### 4.2 当前结果
 
@@ -163,9 +163,9 @@ TrajGap-Bench 正式主榜只报告两个指标：
 | Interaction modeling | 逐帧交互建模（含交互偏置） |
 | Temporal aggregation | 观测先验强度加权的时序聚合 |
 | Decoder | 终点引导解码器 |
-| Mode ranking | GAST 内置 trajectory-aware classification |
+| Mode ranking | best-of-K 轨迹覆盖指派（按 ADE 选择回归模式） |
 | Prediction modes | `K=20` |
-| Loss | `final_consistent`（正文称双指派多模态训练目标，dual-assignment multimodal objective） |
+| Loss | best-of-K masked Smooth L1 轨迹覆盖损失 + `0.1` 邻居辅助损失 |
 | Checkpoint | TrajGap validation `val_new_minFDE20` |
 | Seed | 2024 |
 | Epochs | 100 |
@@ -250,9 +250,9 @@ The complete method in this document is **GAST**:
 - frame-wise actor interaction modeling;
 - observation-prior-strength-weighted temporal aggregation with Mamba and historical state aggregation;
 - endpoint-guided trajectory decoding based on the last valid observation;
-- final-consistent loss and mode-diversity regularization.
+- an ADE-based best-of-K trajectory assignment with masked Smooth L1 regression and a 0.1-weighted neighbor auxiliary loss.
 
-Endpoint-guided decoding and trajectory-aware mode ranking are internal components of GAST, not separate model names. The repository's first-party training and evaluation entry points implement GAST only.
+Endpoint-guided decoding and ADE-based best-of-K mode assignment are internal components of GAST, not separate model names. The repository's first-party training and evaluation entry points implement GAST only.
 
 ## 2. Dataset and task
 
@@ -290,7 +290,7 @@ Methods may use an internal latent completion mechanism, but external imputation
 
 ## 4. Comparison experiments
 
-The complete scene-wise comparison, macro/micro averages, ranking diagnostics, and missingness-stratified results are generated in [`docs/results/trajgap_bench_leaderboard.md`](docs/results/trajgap_bench_leaderboard.md), the single numerical source for this benchmark. The selected GAST run has matching code revisions across all five scenes, with macro `minADE20/minFDE20` of **0.3168/0.4831**. MoFlow is **0.3496/0.5227**. All six external baselines have completed all five scenes. Other results with mismatched scene revisions are not combined into a single run.
+The complete scene-wise comparison, macro/micro averages, ranking diagnostics, and missingness-stratified results are generated in [`docs/results/trajgap_bench_leaderboard.md`](docs/results/trajgap_bench_leaderboard.md), the single numerical source for this benchmark. The documented GAST macro `minADE20/minFDE20` of **0.3168/0.4831** is a historical result from the legacy `final_consistent` objective. The current `best-of-k-coverage-v2` objective has not yet produced a complete five-scene confirmatory result set for the final paper, so the legacy value must not be attributed to the current loss. MoFlow is **0.3496/0.5227**. All six external baselines have completed all five scenes. Other results with mismatched scene revisions are not combined into a single run.
 
 The protocol document does not duplicate static result tables. It retains model configuration, reproduction commands, and evaluation limitations.
 

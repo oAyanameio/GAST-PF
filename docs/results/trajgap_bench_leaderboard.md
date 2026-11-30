@@ -4,6 +4,7 @@
 > 测试样本数（所有方法完全一致）：ETH-M 1,629 / HOTEL-M 9,477 / UNIV-M 219,006 / ZARA1-M 20,277 / ZARA2-M 52,497，合计 302,886。
 > `Avg` = 五场景宏平均；`micro` = 汇总全部测试样本后的算术平均。所有指标**越低越好**。加粗 = 该列最优。
 > 本文方法统一称为 **GAST**；终点引导解码与轨迹级模式排序属于完整方法设计。
+> **结果口径警告：** 当前表中的 GAST 数值来自旧版 `final_consistent` 目标；新版 `best-of-k-coverage-v2` 尚未完成完整五场景确认轮次，因此这些数值仅作历史基线。
 
 > 本文件由 `docs/tools/gen_leaderboard_tables.py` 从各方法 `results.json` 现算生成，不手工转抄。
 > 重新生成：`python docs/tools/gen_leaderboard_tables.py --write`

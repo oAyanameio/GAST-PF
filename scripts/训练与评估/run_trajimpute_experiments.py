@@ -36,6 +36,7 @@ if str(REPO) not in sys.path:
 from src.datamodule.trajimpute_dataset import (  # noqa: E402
     TRAJGAP_DATASET_LABEL,
 )
+from src.model.trajectory_loss import TRAJECTORY_LOSS_IMPL  # noqa: E402
 PY = sys.executable
 CONFIG_NAME = "config_missing_aware_trajimpute"
 EVAl_SCRIPT = REPO / "scripts/结果分析/evaluate_trajimpute_direct.py"
@@ -54,9 +55,7 @@ _LEGACY_VARIANT_ALIASES = {
 _GAST_BASE = {
     "encoder_depth": 4,
     "interaction_operator": "max",
-    "goal_endpoint_loss_weight": 1.0,
-    "mode_diversity_loss_weight": 0.05,
-    "mode_diversity_margin": 0.5,
+    "others_loss_weight": 0.1,
     "use_interaction_bias": True,
     "use_source_filter": True,
     "use_observation_prior_strength_modulation": True,
@@ -88,14 +87,14 @@ PROTOCOLS = {
     },
 }
 
-RESUME_CONTRACT_VERSION = 2
+RESUME_CONTRACT_VERSION = 4
 RESUME_CONTRACT_FIELDS = (
     "protocol", "dataset", "data_root", "files", "scene", "model_version",
     "model_config", "seed", "batch_size",
     "epochs", "precision", "lr", "weight_decay", "optimizer_policy",
     "train_sampling_scheme", "train_sampling_seed", "monitor", "K",
     "initialization_checkpoint", "git_revision",
-    "laplace_loss_impl", "runner_contract_version", "optimizer_signature",
+    "trajectory_loss_impl", "runner_contract_version", "optimizer_signature",
 )
 
 
@@ -339,9 +338,7 @@ def _model_config(args):
         "obs_len": 8,
         "encoder_depth": 4,
         "interaction_operator": "max",
-        "goal_endpoint_loss_weight": 1.0,
-        "mode_diversity_loss_weight": 0.05,
-        "mode_diversity_margin": 0.5,
+        "others_loss_weight": 0.1,
     }
     config.update(VARIANTS[args.variant])
     return config
@@ -558,8 +555,6 @@ def select_best_checkpoint(train_dir, monitor):
 
 
 def build_manifest(args, protocol_cfg):
-    from src.utils.LaplaceNLLLoss import LAPLACE_LOSS_IMPL
-
     data_root = Path(args.data_root)
     train_difficulties = protocol_cfg.get("train_difficulties", [protocol_cfg["difficulty"]])
     val_difficulties = protocol_cfg.get("val_difficulties", [protocol_cfg["difficulty"]])
@@ -606,7 +601,7 @@ def build_manifest(args, protocol_cfg):
         "scenes": args.scenes,
         "files": files,
         "git_revision": get_git_revision(),
-        "laplace_loss_impl": LAPLACE_LOSS_IMPL,
+        "trajectory_loss_impl": TRAJECTORY_LOSS_IMPL,
         "python": sys.executable,
         "env": env_info(),
         "model_version": args.variant,

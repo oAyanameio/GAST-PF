@@ -14,6 +14,7 @@ from pathlib import Path
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SCENES = ["ETH-M", "HOTEL-M", "UNIV-M", "ZARA1-M", "ZARA2-M"]
+CURRENT_GAST_TRAJECTORY_LOSS_IMPL = "best-of-k-coverage-v2"
 MISSING_SEVERITY_BINS = (
     ("near_complete", "近完整观测", (0, 1, 2)),
     ("moderate", "中度缺失", (3, 4)),
@@ -96,8 +97,8 @@ def load(path):
 def discover_gast_results():
     """Select one confirmatory five-scene GAST result set.
 
-    Legacy artifact metadata is accepted for provenance only; generated tables
-    always use the current TrajGap naming.
+    Legacy artifacts are excluded when their training objective predates the
+    current best-of-K coverage loss.
     """
     output_root = Path(REPO) / "outputs"
     groups = {}
@@ -149,6 +150,11 @@ def discover_gast_results():
             manifest = json.loads(manifest_path.read_text())
         except (OSError, json.JSONDecodeError):
             continue
+        if (
+            manifest.get("trajectory_loss_impl")
+            != CURRENT_GAST_TRAJECTORY_LOSS_IMPL
+        ):
+            continue
 
         model_config = manifest.get("model_config", {})
         is_gast = (
@@ -175,7 +181,9 @@ def discover_gast_results():
     if len(complete) != 1:
         raise RuntimeError(
             "expected one confirmatory GAST result set with one test result "
-            f"per scene and a shared revision; found {len(complete)}"
+            f"per scene, shared revision, and loss implementation "
+            f"{CURRENT_GAST_TRAJECTORY_LOSS_IMPL!r}; "
+            f"found {len(complete)}"
         )
 
     per_scene = next(iter(complete.values()))
@@ -552,6 +560,7 @@ MD_HEADER = """# TrajGap-Bench 对比实验表
 > 测试样本数（所有方法完全一致）：ETH-M 1,629 / HOTEL-M 9,477 / UNIV-M 219,006 / ZARA1-M 20,277 / ZARA2-M 52,497，合计 302,886。
 > `Avg` = 五场景宏平均；`micro` = 汇总全部测试样本后的算术平均。所有指标**越低越好**。加粗 = 该列最优。
 > 本文方法统一称为 **GAST**；终点引导解码与轨迹级模式排序属于完整方法设计。
+> GAST 结果仅接收 `trajectory_loss_impl=best-of-k-coverage-v2` 的完整五场景运行；旧版 `final_consistent` 结果不纳入当前榜单。
 
 > 本文件由 `docs/tools/gen_leaderboard_tables.py` 从各方法 `results.json` 现算生成，不手工转抄。
 > 重新生成：`python docs/tools/gen_leaderboard_tables.py --write`

@@ -131,13 +131,13 @@ def local2world(pred, origin, theta):
 # 正式五场景 GAST manifest 记录的完整模型配置（git_revision 9752c169）
 GAST_MODEL_CONFIG = dict(
     embed_dim=128, future_steps=12, num_heads=8, mlp_ratio=4.0,
-    qkv_bias=False, drop_path=0.2, num_actor_types=1, num_modes=20,
-    dt=0.4, obs_len=8, bimamba=False, encoder_type="gast",
-    encoder_depth=4, interaction_operator="max",
-    gast_temporal_direction="unidirectional",
-    goal_endpoint_loss_weight=1.0, mode_diversity_loss_weight=0.05,
-    mode_diversity_margin=0.5, classification_target_mode="trajectory",
-    gast_gere_spatial=True, gast_ecta=True,
+    qkv_bias=False, drop_path=0.2, num_modes=20,
+    dt=0.4, obs_len=8, encoder_depth=4, interaction_operator="max",
+    others_loss_weight=0.1, use_interaction_bias=True,
+    use_source_filter=True,
+    use_observation_prior_strength_modulation=True,
+    use_observation_prior_strength_history_aggregation=True,
+    use_goal_guidance=True,
 )
 
 

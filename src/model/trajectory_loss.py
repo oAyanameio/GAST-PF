@@ -2,116 +2,104 @@ import torch
 import torch.nn.functional as F
 
 
-def final_consistent_loss(
+# Bump this when the mathematical objective changes so experiment contracts
+# cannot accidentally resume with a different training target.
+TRAJECTORY_LOSS_IMPL = "best-of-k-coverage-v2"
+
+
+def _masked_smooth_l1(
+    prediction: torch.Tensor,
+    target: torch.Tensor,
+    mask: torch.Tensor,
+) -> torch.Tensor:
+    """Average Smooth L1 over valid trajectory points."""
+    per_point = F.smooth_l1_loss(
+        prediction,
+        target,
+        reduction="none",
+    ).mean(dim=-1)
+    mask = mask.to(dtype=per_point.dtype)
+    return (per_point * mask).sum() / mask.sum().clamp_min(1.0)
+
+
+def metric_aligned_coverage_loss(
     out: dict,
     data: dict,
-    laplace_loss,
-    endpoint_loss_weight: float = 1.0,
-    mode_diversity_loss_weight: float = 0.05,
-    mode_diversity_margin: float = 0.5,
+    others_loss_weight: float = 0.1,
     tag: str = "",
 ):
+    """Train one best-of-K trajectory selected by minimum ADE.
+
+    The selected mode is used only for assignment. The differentiable loss is
+    a masked Smooth L1 on that mode, matching the best-of-K evaluation setup.
+    Neighbor prediction remains an explicitly weighted auxiliary task.
+    """
+    if others_loss_weight < 0:
+        raise ValueError("others_loss_weight must be non-negative")
+
     prediction = (
         out["new_y_hat"] if out.get("new_y_hat") is not None else out["y_hat"]
     )
-    probability = (
-        out["new_pi"] if out.get("new_pi") is not None else out["pi"]
-    )
-    scale = out["scal_new"] if out.get("scal_new") is not None else out["scal"]
-    target = data["target"][:, 0]
+    target = data["target"][:, 0, ..., :2]
     focal_mask = data["target_mask"][:, 0].bool()
-    batch_indices = torch.arange(target.shape[0], device=target.device)
 
+    # Use the same candidate set as minADE/minFDE. Probability and scale
+    # outputs are intentionally not involved because K=20 evaluates all modes.
     point_error = torch.linalg.vector_norm(
-        prediction[..., :2] - target[:, None], dim=-1
+        prediction[..., :2] - target[:, None],
+        dim=-1,
     )
-    point_error = point_error * focal_mask[:, None].to(point_error.dtype)
-    trajectory_error_by_mode = point_error.sum(dim=-1) / focal_mask.sum(
-        dim=-1
-    ).clamp(min=1)[:, None]
+    point_mask = focal_mask[:, None].to(dtype=point_error.dtype)
+    valid_point_count = focal_mask.sum(dim=-1).clamp_min(1).to(
+        dtype=point_error.dtype
+    )
+    ade_by_mode = (point_error * point_mask).sum(dim=-1) / valid_point_count[:, None]
 
-    endpoint_target = target[:, -1]
-    endpoint_candidates = out.get("goal_endpoints")
-    if endpoint_candidates is None:
-        endpoint_candidates = prediction[..., -1, :2]
-    endpoint_error_by_mode = torch.linalg.vector_norm(
-        endpoint_candidates - endpoint_target[:, None], dim=-1
+    fde_by_mode = torch.linalg.vector_norm(
+        prediction[:, :, -1, :2] - target[:, None, -1, :],
+        dim=-1,
     )
-    endpoint_valid = focal_mask[:, -1]
-    endpoint_error_by_mode = endpoint_error_by_mode * endpoint_valid[
-        :, None
-    ].to(endpoint_error_by_mode.dtype)
-    joint_mode_error = (
-        trajectory_error_by_mode
-        + endpoint_loss_weight * endpoint_error_by_mode
+    fde_by_mode = fde_by_mode * focal_mask[:, -1, None].to(
+        dtype=fde_by_mode.dtype
     )
-    best_mode = joint_mode_error.argmin(dim=-1)
-    classification_mode = trajectory_error_by_mode.argmin(dim=-1)
 
+    best_mode = ade_by_mode.argmin(dim=-1)
+    batch_indices = torch.arange(target.shape[0], device=target.device)
     best_prediction = prediction[batch_indices, best_mode, :, :2]
-    trajectory_error = F.smooth_l1_loss(
-        best_prediction, target, reduction="none"
-    ).mean(dim=-1)
-    valid_point_count = focal_mask.sum(dim=-1).clamp(min=1)
-    agent_reg_loss = (
-        trajectory_error * focal_mask.to(trajectory_error.dtype)
-    ).sum() / valid_point_count.sum()
-    agent_cls_loss = F.cross_entropy(
-        probability, classification_mode.detach(), label_smoothing=0.2
-    )
 
-    endpoint_prediction = endpoint_candidates[batch_indices, best_mode]
-    endpoint_error = F.smooth_l1_loss(
-        endpoint_prediction, endpoint_target, reduction="none"
-    ).mean(dim=-1)
-    endpoint_loss = (
-        endpoint_error * endpoint_valid.to(endpoint_error.dtype)
-    ).sum() / endpoint_valid.sum().clamp(min=1)
-
-    if prediction.shape[1] > 1:
-        pairwise_distance = torch.cdist(endpoint_candidates, endpoint_candidates)
-        pairwise_mask = ~torch.eye(
-            prediction.shape[1], dtype=torch.bool, device=prediction.device
-        )
-        diversity_loss = F.relu(
-            mode_diversity_margin - pairwise_distance
-        )[:, pairwise_mask].mean()
-    else:
-        diversity_loss = prediction.new_zeros(())
-
-    target_others = data["target"][:, 1:]
-    prediction_others = out["y_hat_others"]
-    others_mask = data["target_mask"][:, 1:].bool()
-    if others_mask.any():
-        others_reg_loss = F.smooth_l1_loss(
-            prediction_others[others_mask], target_others[others_mask]
-        )
-    else:
-        others_reg_loss = prediction_others.new_zeros(())
-
-    laplace = laplace_loss.compute(
-        {
-            "traj": prediction,
-            "scale": scale,
-            "probs": probability,
-        },
+    coverage_loss = _masked_smooth_l1(
+        best_prediction,
         target,
+        focal_mask,
     )
-    loss = (
-        agent_reg_loss
-        + agent_cls_loss
-        + others_reg_loss
-        + laplace
-        + endpoint_loss_weight * endpoint_loss
-        + mode_diversity_loss_weight * diversity_loss
-    )
+
+    target_others = data["target"][:, 1:, ..., :2]
+    prediction_others = out.get("y_hat_others")
+    others_mask = data["target_mask"][:, 1:].bool()
+    if (
+        prediction_others is not None
+        and prediction_others.numel() > 0
+        and others_mask.any()
+    ):
+        others_reg_loss = _masked_smooth_l1(
+            prediction_others[..., :2],
+            target_others,
+            others_mask,
+        )
+    else:
+        others_reg_loss = prediction.new_zeros(())
+
+    loss = coverage_loss + others_loss_weight * others_reg_loss
+    selected_ade = ade_by_mode[batch_indices, best_mode]
+    selected_fde = fde_by_mode[batch_indices, best_mode]
     disp_dict = {
         f"{tag}loss": loss.detach(),
-        f"{tag}reg_loss": agent_reg_loss.detach(),
-        f"{tag}cls_loss": agent_cls_loss.detach(),
+        f"{tag}coverage_loss": coverage_loss.detach(),
+        # Keep the historical dashboard key as an alias for the main
+        # regression term; it is not an additional loss.
+        f"{tag}reg_loss": coverage_loss.detach(),
         f"{tag}others_reg_loss": others_reg_loss.detach(),
-        f"{tag}laplace_loss": laplace.detach(),
-        f"{tag}endpoint_loss": endpoint_loss.detach(),
-        f"{tag}diversity_loss": diversity_loss.detach(),
+        f"{tag}assignment_ade": selected_ade.mean().detach(),
+        f"{tag}assignment_fde": selected_fde.mean().detach(),
     }
     return loss, disp_dict
