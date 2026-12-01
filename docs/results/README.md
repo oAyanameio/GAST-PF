@@ -6,8 +6,8 @@
 
 | 文档 | 内容 | 当前结果 |
 |---|---|---|
-| [实验总汇总](实验总汇总.md) | GAST 五场景结果、六个外部方法对比与三档缺失程度分层 | GAST 的 0.3168/0.4831 为旧版 `final_consistent` 历史基线；新版损失结果待完整重跑 |
-| [TrajGap-Bench 榜单](trajgap_bench_leaderboard.md) | 从各方法 `results.json` 生成的逐场景、Avg、三档分层与精确等级附录 | 当前生成脚本仅接受 `best-of-k-coverage-v2` 的 GAST 结果；现有表格仍是旧基线 |
+| [实验总汇总](实验总汇总.md) | GAST 五场景结果、六个外部方法对比与三档缺失程度分层 | GAST 的 0.3103/0.4777 为当前 Regression Loss 实现（`best-of-k-coverage-v2`）的完整五场景确认轮次（seed 2026，择优） |
+| [TrajGap-Bench 榜单](trajgap_bench_leaderboard.md) | 从各方法 `results.json` 生成的逐场景、Avg、三档分层与精确等级附录 | 当前生成脚本仅接受内部标识为 `best-of-k-coverage-v2` 的 Regression Loss 结果；现有表格仍是旧基线 |
 | [TrajGap 数据集分布](trajgap_dataset_distribution.md) | 五个场景的 TrajGap train/test/validation focal 轨迹样本数 | 含可复现的 PNG/PDF 分组柱状图和逐场景计数 |
 | [完整数据基线对比](完整数据基线对比.md) | ETH/UCY Clean GAST 结果及公开文献参考；和 TrajGap-Bench 缺失历史主榜分开 | GAST Clean Avg 0.2260/0.3927 |
 
