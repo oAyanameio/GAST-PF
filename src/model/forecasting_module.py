@@ -5,7 +5,7 @@ from torchmetrics import MetricCollection
 from src.metrics import minADE, minFDE
 from src.utils.optim import WarmupCosLR
 from .trajectory_forecaster import TrajectoryForecaster
-from .trajectory_loss import metric_aligned_coverage_loss
+from .trajectory_loss import trajectory_regression_loss
 
 
 class ForecastingLightningModule(pl.LightningModule):
@@ -54,8 +54,8 @@ class ForecastingLightningModule(pl.LightningModule):
     def forward(self, data):
         return self.net(data)
 
-    def _cal_loss_metric_aligned(self, out, data, tag=''):
-        return metric_aligned_coverage_loss(
+    def _cal_loss_trajectory_regression(self, out, data, tag=''):
+        return trajectory_regression_loss(
             out=out,
             data=data,
             others_loss_weight=self.net.others_loss_weight,
@@ -63,7 +63,7 @@ class ForecastingLightningModule(pl.LightningModule):
         )
 
     def cal_loss(self, out, data, tag=''):
-        return self._cal_loss_metric_aligned(out, data, tag=tag)
+        return self._cal_loss_trajectory_regression(out, data, tag=tag)
 
     def training_step(self, data, batch_idx):
         out = self(data)

@@ -2,9 +2,10 @@ import torch
 import torch.nn.functional as F
 
 
-# Bump this when the mathematical objective changes so experiment contracts
-# cannot accidentally resume with a different training target.
+# Keep this stable for experiment contracts; the paper-facing name is
+# "Regression Loss".
 TRAJECTORY_LOSS_IMPL = "best-of-k-coverage-v2"
+TRAJECTORY_LOSS_NAME = "Regression Loss"
 
 
 def _masked_smooth_l1(
@@ -22,7 +23,7 @@ def _masked_smooth_l1(
     return (per_point * mask).sum() / mask.sum().clamp_min(1.0)
 
 
-def metric_aligned_coverage_loss(
+def trajectory_regression_loss(
     out: dict,
     data: dict,
     others_loss_weight: float = 0.1,
@@ -67,7 +68,7 @@ def metric_aligned_coverage_loss(
     batch_indices = torch.arange(target.shape[0], device=target.device)
     best_prediction = prediction[batch_indices, best_mode, :, :2]
 
-    coverage_loss = _masked_smooth_l1(
+    regression_loss = _masked_smooth_l1(
         best_prediction,
         target,
         focal_mask,
@@ -89,15 +90,12 @@ def metric_aligned_coverage_loss(
     else:
         others_reg_loss = prediction.new_zeros(())
 
-    loss = coverage_loss + others_loss_weight * others_reg_loss
+    loss = regression_loss + others_loss_weight * others_reg_loss
     selected_ade = ade_by_mode[batch_indices, best_mode]
     selected_fde = fde_by_mode[batch_indices, best_mode]
     disp_dict = {
         f"{tag}loss": loss.detach(),
-        f"{tag}coverage_loss": coverage_loss.detach(),
-        # Keep the historical dashboard key as an alias for the main
-        # regression term; it is not an additional loss.
-        f"{tag}reg_loss": coverage_loss.detach(),
+        f"{tag}regression_loss": regression_loss.detach(),
         f"{tag}others_reg_loss": others_reg_loss.detach(),
         f"{tag}assignment_ade": selected_ade.mean().detach(),
         f"{tag}assignment_fde": selected_fde.mean().detach(),
