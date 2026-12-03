@@ -1,6 +1,6 @@
 import torch
 import torch.nn as nn
-from .layers.goal_guided_decoder import GoalGuidedDecoder
+from .layers.gap_aware_anchor_decoder import GapAwareAnchorDecoder
 from .layers.observation_aware_encoder import ObservationAwareEncoder
 
 
@@ -52,7 +52,9 @@ class TrajectoryForecaster(nn.Module):
         )
         encoder_rng_state = torch.random.get_rng_state()
 
-        self.goal_guided_decoder = GoalGuidedDecoder(
+        # 缺失感知锚点解码器（GAAD）。属性名保持 goal_guided_decoder，
+        # 以便旧 checkpoint 的键无需重映射即可加载。
+        self.goal_guided_decoder = GapAwareAnchorDecoder(
             future_steps=future_steps,
             dim=embed_dim,
             num_modes=num_modes,
