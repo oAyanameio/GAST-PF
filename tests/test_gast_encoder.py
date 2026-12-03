@@ -8,7 +8,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
 from src.model.layers.observation_state_encoder import (  # noqa: E402
-    FramewiseInteractionModel,
+    SpatialInteractionAwareModule,
     ObservationPriorEncoder,
     aggregate_history_by_observation_prior_strength,
     build_framewise_interaction_features,
@@ -75,7 +75,7 @@ def test_content_only_history_aggregation_uses_scores_without_prior_strength_wei
 
 def test_gast_uses_complete_observation_prior_stages():
     gast = ObservationPriorEncoder(embed_dim=16, num_heads=4, depth=1)
-    assert isinstance(gast.framewise_interaction, FramewiseInteractionModel)
+    assert isinstance(gast.framewise_interaction, SpatialInteractionAwareModule)
     assert hasattr(gast.framewise_interaction, "interaction_bias")
     assert hasattr(
         gast.observation_prior_strength_aggregation.history_aggregation,

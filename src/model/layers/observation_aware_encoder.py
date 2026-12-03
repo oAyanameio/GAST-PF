@@ -5,8 +5,8 @@
 
     ObservationAwareEncoder
     ├── prior construction        观测先验构造（资格 s、间隔 δ、强度 γ）
-    ├── FramewiseInteractionModel 逐帧空间交互（含 ghost token 与消息源筛选）
-    └── ObservationPriorStrengthTemporalAggregation
+    ├── SpatialInteractionAwareModule 逐帧空间交互（含 ghost token 与消息源筛选）
+    └── TemporalGapAwareMamba
                                   强度加权时序编码与历史状态聚合
 
 对外只暴露 ``forward(...) -> OAEOuput``，其中 ``actor_tokens`` 与原
@@ -27,8 +27,8 @@ import torch
 import torch.nn as nn
 
 from .observation_state_encoder import (
-    FramewiseInteractionModel,
-    ObservationPriorStrengthTemporalAggregation,
+    SpatialInteractionAwareModule,
+    TemporalGapAwareMamba,
     build_observation_prior,
 )
 
@@ -124,7 +124,7 @@ class ObservationAwareEncoder(nn.Module):
         self.embed_dim = embed_dim
 
         # 环节一：逐帧空间交互（内部构造 ghost token 并做消息源筛选）
-        self.framewise_interaction = FramewiseInteractionModel(
+        self.framewise_interaction = SpatialInteractionAwareModule(
             input_dim,
             embed_dim,
             num_heads,
@@ -136,7 +136,7 @@ class ObservationAwareEncoder(nn.Module):
 
         # 环节二：先验强度加权的时序编码与历史聚合
         self.observation_prior_strength_aggregation = (
-            ObservationPriorStrengthTemporalAggregation(
+            TemporalGapAwareMamba(
                 embed_dim,
                 depth=depth,
                 p_dropout=p_dropout,
