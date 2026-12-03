@@ -1,7 +1,7 @@
 import torch
 import torch.nn as nn
 from .layers.goal_guided_decoder import GoalGuidedDecoder
-from .layers.observation_state_encoder import ObservationPriorEncoder
+from .layers.observation_aware_encoder import ObservationAwareEncoder
 
 
 # Actor-centric trajectory forecaster.
@@ -63,7 +63,7 @@ class TrajectoryForecaster(nn.Module):
         # Keep encoder initialization independent from the decoder architecture.
         rng_state = torch.random.get_rng_state()
         torch.random.set_rng_state(encoder_rng_state)
-        self.observation_encoder = ObservationPriorEncoder(
+        self.observation_encoder = ObservationAwareEncoder(
             input_dim=hist_input_dim,
             embed_dim=embed_dim,
             num_heads=num_heads,
@@ -123,12 +123,21 @@ class TrajectoryForecaster(nn.Module):
 
         B, N = hist_feat.shape[:2]
 
-        x_encoder = self.observation_encoder(
+        encoder_out = self.observation_encoder(
             hist_feat,
             hist_valid_mask,
             ~hist_key_valid_mask,
             positions=data["x_positions"],
         )
+        # 观测感知编码器（OAE）以 prior_state 显式承载观测先验，
+        # actor_tokens 与原编码器输出逐位一致。为兼容仍返回裸张量的
+        # 旧编码器（消融变体与旧 checkpoint），此处同时接受两种返回。
+        if hasattr(encoder_out, "actor_tokens"):
+            x_encoder = encoder_out.actor_tokens
+            prior_state = encoder_out.prior_state
+        else:
+            x_encoder = encoder_out
+            prior_state = None
 
         # Neighbor predictions also supervise the encoder representations
         # (handle N=1: no other agents).
@@ -161,4 +170,5 @@ class TrajectoryForecaster(nn.Module):
             "goal_anchor": goal_out["anchor"],
             "goal_delta": goal_out["goal_delta"],
             "goal_future_time_seconds": goal_out["future_time_seconds"],
+            "prior_state": prior_state,
         }
