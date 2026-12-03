@@ -27,6 +27,7 @@ class TrajectoryForecaster(nn.Module):
         use_observation_prior_strength_modulation: bool = True,
         use_observation_prior_strength_history_aggregation: bool = True,
         use_goal_guidance: bool = True,
+        use_last_valid_anchor: bool = True,
     ) -> None:
         super().__init__()
         self.future_steps = future_steps
@@ -43,6 +44,7 @@ class TrajectoryForecaster(nn.Module):
             use_observation_prior_strength_history_aggregation
         )
         self.use_goal_guidance = bool(use_goal_guidance)
+        self.use_last_valid_anchor = bool(use_last_valid_anchor)
         hist_input_dim = 4
 
         self.neighbor_prediction_head = nn.Sequential(
@@ -57,6 +59,7 @@ class TrajectoryForecaster(nn.Module):
             num_heads=num_heads,
             dt=dt,
             use_goal_guidance=use_goal_guidance,
+            use_last_valid_anchor=use_last_valid_anchor,
         )
         self.initialize_weights()
 
@@ -168,6 +171,7 @@ class TrajectoryForecaster(nn.Module):
             "scal_new": goal_out["scales"],
             "goal_endpoints": goal_out["endpoints"],
             "goal_anchor": goal_out["anchor"],
+            "goal_anchor_index": goal_out["anchor_index"],
             "goal_delta": goal_out["goal_delta"],
             "goal_future_time_seconds": goal_out["future_time_seconds"],
             "prior_state": prior_state,

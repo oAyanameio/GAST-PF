@@ -61,6 +61,7 @@ _GAST_BASE = {
     "use_observation_prior_strength_modulation": True,
     "use_observation_prior_strength_history_aggregation": True,
     "use_goal_guidance": True,
+    "use_last_valid_anchor": True,
 }
 VARIANTS = {
     "GAST": dict(_GAST_BASE),
@@ -73,6 +74,7 @@ VARIANTS = {
         **_GAST_BASE, "use_observation_prior_strength_history_aggregation": False
     },
     "GAST-no-goal-guidance": {**_GAST_BASE, "use_goal_guidance": False},
+    "GAST-no-anchoring": {**_GAST_BASE, "use_last_valid_anchor": False},
 }
 
 PROTOCOLS = {

@@ -20,6 +20,7 @@ target:
     use_observation_prior_strength_modulation: true
     use_observation_prior_strength_history_aggregation: true
     use_goal_guidance: true
+    use_last_valid_anchor: true
     # Best-of-K trajectory Regression Loss and neighbor auxiliary loss.
     others_loss_weight: 0.1
   pretrained_weights: ${pretrained_weights}

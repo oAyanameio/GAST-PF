@@ -16,12 +16,16 @@ class GoalGuidedDecoder(nn.Module):
         num_heads: int = 8,
         dt: float = 0.4,
         use_goal_guidance: bool = True,
+        use_last_valid_anchor: bool = True,
     ) -> None:
         super().__init__()
         self.future_steps = future_steps
         self.num_modes = num_modes
         self.dt = dt
         self.use_goal_guidance = bool(use_goal_guidance)
+        # When False, fall back to the nominal final history frame as the
+        # prediction start with a fixed span (the conventional assumption).
+        self.use_last_valid_anchor = bool(use_last_valid_anchor)
         self.mode_embedding = nn.Embedding(num_modes, dim)
         self.anchor_state_encoder = nn.Sequential(
             nn.Linear(7, dim), nn.GELU(), nn.Linear(dim, dim)
@@ -69,7 +73,15 @@ class GoalGuidedDecoder(nn.Module):
             batch_size, history_steps
         )
 
-        last_index = torch.where(valid, indices, -1).amax(dim=-1).clamp(min=0)
+        if self.use_last_valid_anchor:
+            # Anchor at the last observed position; the span grows with the gap.
+            last_index = torch.where(valid, indices, -1).amax(dim=-1).clamp(min=0)
+        else:
+            # Nominal anchor: assume the final frame is usable regardless of
+            # the mask, which is what methods without anchoring do implicitly.
+            last_index = torch.full_like(
+                valid[:, 0].long(), history_steps - 1
+            )
         previous_index = torch.where(
             valid & (indices < last_index[:, None]), indices, -1
         ).amax(dim=-1)
@@ -81,7 +93,12 @@ class GoalGuidedDecoder(nn.Module):
         velocity = (anchor - previous) / elapsed[:, None]
         velocity = velocity * (previous_index >= 0).to(positions.dtype)[:, None]
 
-        gap_steps = (history_steps - last_index).clamp(min=1)
+        if self.use_last_valid_anchor:
+            gap_steps = (history_steps - last_index).clamp(min=1)
+        else:
+            # One step between the nominal final frame and the first future
+            # sample, matching the no-missing setting.
+            gap_steps = torch.ones_like(last_index).clamp(min=1)
         valid_ratio = valid.to(positions.dtype).mean(dim=-1)
         terminal_missing = (~valid[:, -1]).to(positions.dtype)
         state = torch.cat(
@@ -94,7 +111,7 @@ class GoalGuidedDecoder(nn.Module):
             ],
             dim=-1,
         )
-        return anchor, state, gap_steps
+        return anchor, state, gap_steps, last_index
 
     def forward(
         self,
@@ -103,7 +120,7 @@ class GoalGuidedDecoder(nn.Module):
         actor_padding_mask: torch.Tensor | None = None,
     ) -> dict:
         batch_size = encoding.shape[0]
-        anchor, anchor_state, gap_steps = self._anchor_state(data)
+        anchor, anchor_state, gap_steps, anchor_index = self._anchor_state(data)
         state_embedding = self.anchor_state_encoder(anchor_state)
 
         mode_ids = torch.arange(self.num_modes, device=encoding.device)
@@ -162,6 +179,7 @@ class GoalGuidedDecoder(nn.Module):
             "scales": scale,
             "endpoints": endpoints,
             "anchor": anchor,
+            "anchor_index": anchor_index,
             "goal_delta": goal_delta,
             "future_time_seconds": future_time_seconds,
         }

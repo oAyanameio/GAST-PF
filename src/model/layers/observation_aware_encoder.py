@@ -155,6 +155,48 @@ class ObservationAwareEncoder(nn.Module):
             torch.tensor(-2.2521685)
         )
 
+    # 旧 checkpoint 中的参数名前缀 -> 当前参数名前缀。
+    # 术语重命名后仍需能严格加载历史权重。
+    _LEGACY_STATE_DICT_PREFIXES = (
+        ("state_strength_decay_logit", "observation_prior_strength_decay_logit"),
+        ("state_strength_aggregation.", "observation_prior_strength_aggregation."),
+        (
+            "observation_prior_strength_aggregation.history_readout.",
+            "observation_prior_strength_aggregation.history_aggregation.",
+        ),
+    )
+
+    def _load_from_state_dict(
+        self,
+        state_dict,
+        prefix,
+        local_metadata,
+        strict,
+        missing_keys,
+        unexpected_keys,
+        error_msgs,
+    ):
+        """兼容术语重命名前保存的 checkpoint。"""
+        for old_name, new_name in self._LEGACY_STATE_DICT_PREFIXES:
+            old_prefix = f"{prefix}{old_name}"
+            new_prefix = f"{prefix}{new_name}"
+            for old_key in tuple(state_dict):
+                if not old_key.startswith(old_prefix):
+                    continue
+                new_key = f"{new_prefix}{old_key[len(old_prefix):]}"
+                if new_key not in state_dict:
+                    state_dict[new_key] = state_dict[old_key]
+                state_dict.pop(old_key)
+        super()._load_from_state_dict(
+            state_dict,
+            prefix,
+            local_metadata,
+            strict,
+            missing_keys,
+            unexpected_keys,
+            error_msgs,
+        )
+
     @property
     def observation_prior_strength_decay(self) -> torch.Tensor:
         """观测先验衰减系数 ``τ = softplus(θ_τ)``，恒为正。"""

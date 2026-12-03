@@ -152,6 +152,7 @@ def test_training_and_evaluation_expose_matching_structural_ablations():
         "GAST-no-state-strength-modulation",
         "GAST-content-only-history-aggregation",
         "GAST-no-goal-guidance",
+        "GAST-no-anchoring",
     }
     assert train_variants.keys() == eval_variants.keys()
     assert train_variants["GAST"] == eval_variants["GAST"]
@@ -165,6 +166,7 @@ def test_training_and_evaluation_expose_matching_structural_ablations():
                 "use_observation_prior_strength_modulation",
                 "use_observation_prior_strength_history_aggregation",
                 "use_goal_guidance",
+                "use_last_valid_anchor",
             )
         )
     assert train_variants["GAST-no-interaction-bias"]["use_interaction_bias"] is False
@@ -178,6 +180,8 @@ def test_training_and_evaluation_expose_matching_structural_ablations():
     )
 
     assert train_variants["GAST-no-goal-guidance"]["use_goal_guidance"] is False
+    assert train_variants["GAST-no-anchoring"]["use_last_valid_anchor"] is False
+    assert train_variants["GAST-no-anchoring"]["use_goal_guidance"] is True
 
 
 def test_gast_yaml_uses_full_method_by_default():
@@ -195,6 +199,7 @@ def test_gast_yaml_uses_full_method_by_default():
         "use_observation_prior_strength_modulation",
         "use_observation_prior_strength_history_aggregation",
         "use_goal_guidance",
+        "use_last_valid_anchor",
     ):
         assert model[switch] is True
 

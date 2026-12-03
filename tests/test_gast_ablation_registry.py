@@ -19,6 +19,7 @@ SWITCHES = {
     "use_observation_prior_strength_modulation",
     "use_observation_prior_strength_history_aggregation",
     "use_goal_guidance",
+    "use_last_valid_anchor",
 }
 EXPECTED_VARIANTS = {
     "GAST",
@@ -27,6 +28,7 @@ EXPECTED_VARIANTS = {
     "GAST-no-state-strength-modulation",
     "GAST-content-only-history-aggregation",
     "GAST-no-goal-guidance",
+    "GAST-no-anchoring",
 }
 
 
@@ -44,6 +46,7 @@ def test_training_and_evaluation_share_single_switch_ablation_configs():
             "use_observation_prior_strength_history_aggregation"
         ),
         "GAST-no-goal-guidance": "use_goal_guidance",
+        "GAST-no-anchoring": "use_last_valid_anchor",
     }
     for name, config in TRAIN_VARIANTS.items():
         disabled = {switch for switch in SWITCHES if config[switch] is False}
