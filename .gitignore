@@ -188,3 +188,6 @@ docs/audits/raw/audit_v2_high_sdd_full.json
 *.toc
 *.bbl
 *.blg
+
+# 一次性写作/审稿脚本与报告，本地保留不入库
+work/
