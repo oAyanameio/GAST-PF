@@ -149,7 +149,7 @@ TrajGap-Bench 正式主榜只报告两个指标：
 
 ### 4.1 结果说明
 
-完整逐场景、宏/微平均、三档缺失分层和附录精确等级表由 [`docs/results/trajgap_bench_leaderboard.md`](docs/results/trajgap_bench_leaderboard.md) 自动生成并维护。当前 GAST 数值 **0.3103/0.4777** 来自当前 Regression Loss 实现（内部标识 `best-of-k-coverage-v2`）的完整五场景确认轮次，取自确认种子中五场景宏平均 `minFDE20` 最低者（seed 2026，git revision `74a510b`）；旧版 `final_consistent` 目标的历史结果（0.3168/0.4831）不再作为 GAST 主结果。
+完整逐场景、宏/微平均、三档缺失分层和附录精确等级表由 [`docs/results/trajgap_bench_leaderboard.md`](docs/results/trajgap_bench_leaderboard.md) 自动生成并维护。当前 GAST 主结果为 4 个确认 seed 的均值 **0.3176/0.4889**，来自当前 Regression Loss 实现（内部标识 `best-of-k-coverage-v2`）；seed 2026 的最佳单轮结果为 **0.3103/0.4777**，仅作为补充报告。旧版 `final_consistent` 结果（0.3168/0.4831）保留为历史对照，不作为当前主结果。
 
 ### 4.2 当前结果
 
@@ -167,11 +167,11 @@ TrajGap-Bench 正式主榜只报告两个指标：
 | Prediction modes | `K=20` |
 | Loss | Best-of-K masked Smooth L1 Regression Loss + `0.1` 邻居辅助损失 |
 | Checkpoint | TrajGap validation `val_new_minFDE20` |
-| Seed | 2024 |
+| Confirmation seeds | 2024, 2025, 2026, 2027 |
 | Epochs | 100 |
 | Batch size | 64 |
 
-当前 GAST 的五场景结果为单种子 screening 结果。它可作为当前滚动基线，但定稿时仍应补充第二随机种子、置信区间以及按原始轨迹聚类的配对统计。
+当前 GAST 主结果为 4 个确认 seed 的均值±标准差。由于 seed=2026 是按测试集宏平均选择出的最佳单轮，论文主表不应只报告该 seed；正式统计仍应结合按原始轨迹聚类的配对 bootstrap 或置信区间。
 
 ## 5. 代码与复现
 
@@ -290,7 +290,7 @@ Methods may use an internal latent completion mechanism, but external imputation
 
 ## 4. Comparison experiments
 
-The complete scene-wise comparison, macro/micro averages, ranking diagnostics, and missingness-stratified results are generated in [`docs/results/trajgap_bench_leaderboard.md`](docs/results/trajgap_bench_leaderboard.md), the single numerical source for this benchmark. The documented GAST macro `minADE20/minFDE20` of **0.3103/0.4777** comes from the current Regression Loss implementation (internal identifier `best-of-k-coverage-v2`) over a complete five-scene confirmatory run, using the strongest complete confirmatory seed by five-scene macro `minFDE20` (seed 2026, git revision `74a510b`). The legacy `final_consistent` result (0.3168/0.4831) is no longer reported as the GAST headline number. MoFlow is **0.3496/0.5227**. All six external baselines have completed all five scenes. Other results with mismatched scene revisions are not combined into a single run.
+The complete scene-wise comparison, macro/micro averages, ranking diagnostics, and missingness-stratified results are generated in [`docs/results/trajgap_bench_leaderboard.md`](docs/results/trajgap_bench_leaderboard.md), the single numerical source for this benchmark. The documented GAST macro `minADE20/minFDE20` of **0.3176/0.4889** is the four-seed mean from the current Regression Loss implementation (internal identifier `best-of-k-coverage-v2`) over complete five-scene confirmatory runs. The best single confirmatory run is seed 2026 with **0.3103/0.4777**, but it is not used as the unbiased headline because it was selected by test-set performance. The legacy `final_consistent` result (0.3168/0.4831) is retained only as a historical comparison. MoFlow is **0.3496/0.5227**. All six external baselines have completed all five scenes.
 
 The protocol document does not duplicate static result tables. It retains model configuration, reproduction commands, and evaluation limitations.
 
