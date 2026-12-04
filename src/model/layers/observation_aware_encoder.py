@@ -5,7 +5,7 @@
 
     ObservationAwareEncoder
     ├── prior construction        观测先验构造（资格 s、间隔 δ、强度 γ）
-    ├── SpatialInteractionAwareModule 逐帧空间交互（含 ghost token 与消息源筛选）
+    ├── SpatialInteractionAwareModule 逐帧空间交互（含缺失上下文令牌（GCT）与消息源筛选）
     └── TemporalGapAwareMamba
                                   强度加权时序编码与历史状态聚合
 
@@ -96,7 +96,7 @@ class ObservationAwareEncoder(nn.Module):
         embed_dim: 隐藏维度。
         num_heads: 空间交互的注意力头数。
         depth: Mamba 时序编码块数。
-        operator: ghost token 的行人维池化算子，``mean`` / ``sum`` / ``max``。
+        operator: 缺失上下文令牌（GCT）的行人维池化算子，``mean`` / ``sum`` / ``max``。
         p_dropout: dropout 比例。
         drop_path: 随机深度比例。
         use_interaction_bias: 是否启用相对关系特征构造的注意力偏置。
@@ -123,7 +123,7 @@ class ObservationAwareEncoder(nn.Module):
         self.input_dim = input_dim
         self.embed_dim = embed_dim
 
-        # 环节一：逐帧空间交互（内部构造 ghost token 并做消息源筛选）
+        # 环节一：逐帧空间交互（内部构造缺失上下文令牌（Gap Context Token, GCT） 并做消息源筛选）
         self.framewise_interaction = SpatialInteractionAwareModule(
             input_dim,
             embed_dim,

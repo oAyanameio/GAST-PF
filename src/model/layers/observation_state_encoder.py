@@ -141,7 +141,7 @@ class SpatialInteractionAwareModule(nn.Module):
 
     在每个历史时刻建模行人之间的空间交互，并围绕“谁可以作为交互消息源”
     做三件事：
-    1. 由当前帧各行人观测资格经可学习嵌入后池化，构造 ghost token，
+    1. 由当前帧各行人观测资格经可学习嵌入后池化，构造缺失上下文令牌（Gap Context Token, GCT），
        使缺失行人仍可作为查询参与交互，同时保留场景的缺失结构；
     2. 按观测资格筛选普通消息源，缺失行人不再作为消息源；
     3. 将相对位置、相对速度与朝向关系映射为多头注意力偏置。
@@ -219,10 +219,10 @@ class SpatialInteractionAwareModule(nn.Module):
             nn.init.constant_(m.bias, 0)
             nn.init.constant_(m.weight, 1.0)
 
-    def _ghost(
+    def _gap_context_token(
         self, mask_bt_n: torch.Tensor, key_padding_bt: torch.Tensor
     ) -> torch.Tensor:
-        """Pool valid-actor observation masks into one ghost token."""
+        """Pool valid-actor observation masks into one gap context token."""
         keep = (~key_padding_bt).float().unsqueeze(-1)  # [B*T,N,1]
         mask_bt_n = mask_bt_n.float() * keep.squeeze(-1)  # padding 行置 0
         c = self.mask_embed[0].in_features
@@ -253,12 +253,12 @@ class SpatialInteractionAwareModule(nn.Module):
         B, T, N, _ = x.shape
         h = self.patch_embed(x)  # [B,T,N,C]
 
-        # ghost：padding actor 不参与池化
+        # GCT：padding actor 不参与池化
         mask_bt_n = mask.reshape(B * T, N)
         kp_bt = key_padding.unsqueeze(1).expand(B, T, N).reshape(B * T, N)
-        ghost = self._ghost(mask_bt_n, kp_bt)  # [B*T,1,C]
+        gct = self._gap_context_token(mask_bt_n, kp_bt)  # [B*T,1,C]
 
-        tokens = torch.cat([ghost, h.reshape(B * T, N, -1)], dim=1)  # [B*T, N+1, C]
+        tokens = torch.cat([gct, h.reshape(B * T, N, -1)], dim=1)  # [B*T, N+1, C]
 
         qkv = self.norm1(tokens)
         if self.use_interaction_bias:
