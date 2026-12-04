@@ -32,18 +32,18 @@ walk(model)
 print()
 print("=== 按功能分组汇总 ===")
 groups = {
-    "OAE: 逐帧空间交互": ["observation_encoder.framewise_interaction"],
-    "OAE: 时序编码与历史聚合": ["observation_encoder.observation_prior_strength_aggregation"],
+    "OAE: 逐帧空间交互": ["observation_encoder.spatial_interaction"],
+    "OAE: 时序编码与历史聚合": ["observation_encoder.temporal_gap_mamba"],
     "OAE: 先验衰减系数": ["observation_encoder.observation_prior_strength_decay_logit"],
-    "GAAD: 模式查询与上下文": ["goal_guided_decoder.mode_embedding",
-                                "goal_guided_decoder.anchor_state_encoder",
-                                "goal_guided_decoder.mode_context_layers"],
-    "GAAD: 时间与终点": ["goal_guided_decoder.time_embedding",
-                        "goal_guided_decoder.endpoint_head",
-                        "goal_guided_decoder.endpoint_embedding"],
-    "GAAD: 轨迹与分数输出": ["goal_guided_decoder.trajectory_head",
-                            "goal_guided_decoder.trajectory_scale_head",
-                            "goal_guided_decoder.mode_score_head"],
+    "GAAD: 模式查询与上下文": ["anchor_decoder.mode_embedding",
+                                "anchor_decoder.anchor_state_encoder",
+                                "anchor_decoder.mode_context_layers"],
+    "GAAD: 时间与终点": ["anchor_decoder.time_embedding",
+                        "anchor_decoder.endpoint_head",
+                        "anchor_decoder.endpoint_embedding"],
+    "GAAD: 轨迹与分数输出": ["anchor_decoder.trajectory_head",
+                            "anchor_decoder.trajectory_scale_head",
+                            "anchor_decoder.mode_score_head"],
     "辅助: 邻居预测头": ["neighbor_prediction_head"],
 }
 total = 0

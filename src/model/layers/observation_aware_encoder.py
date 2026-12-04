@@ -5,7 +5,8 @@
 
     ObservationAwareEncoder
     ├── prior construction        观测先验构造（资格 s、间隔 δ、强度 γ）
-    ├── SpatialInteractionAwareModule 逐帧空间交互（含缺失上下文令牌（GCT）与消息源筛选）
+    ├── spatial_interaction  SpatialInteractionAwareModule
+    │   空间交互（含缺失上下文令牌 GCT 与消息源筛选）
     └── TemporalGapAwareMamba
                                   强度加权时序编码与历史状态聚合
 
@@ -124,7 +125,7 @@ class ObservationAwareEncoder(nn.Module):
         self.embed_dim = embed_dim
 
         # 环节一：逐帧空间交互（内部构造缺失上下文令牌（Gap Context Token, GCT） 并做消息源筛选）
-        self.framewise_interaction = SpatialInteractionAwareModule(
+        self.spatial_interaction = SpatialInteractionAwareModule(
             input_dim,
             embed_dim,
             num_heads,
@@ -135,7 +136,7 @@ class ObservationAwareEncoder(nn.Module):
         )
 
         # 环节二：先验强度加权的时序编码与历史聚合
-        self.observation_prior_strength_aggregation = (
+        self.temporal_gap_mamba = (
             TemporalGapAwareMamba(
                 embed_dim,
                 depth=depth,
@@ -163,6 +164,11 @@ class ObservationAwareEncoder(nn.Module):
         (
             "observation_prior_strength_aggregation.history_readout.",
             "observation_prior_strength_aggregation.history_aggregation.",
+        ),
+        ("framewise_interaction.", "spatial_interaction."),
+        (
+            "observation_prior_strength_aggregation.",
+            "temporal_gap_mamba.",
         ),
     )
 
@@ -299,7 +305,7 @@ class ObservationAwareEncoder(nn.Module):
         )
 
         # 环节二：逐帧空间交互，以观测资格筛选消息源
-        interaction_states = self.framewise_interaction(
+        interaction_states = self.spatial_interaction(
             x,
             mask,
             key_padding,
@@ -308,7 +314,7 @@ class ObservationAwareEncoder(nn.Module):
         )
 
         # 环节三：先验强度调制的时序编码与历史状态聚合
-        actor_tokens, _ = self.observation_prior_strength_aggregation(
+        actor_tokens, _ = self.temporal_gap_mamba(
             interaction_states, prior_strength
         )
         actor_tokens = actor_tokens * (~key_padding).unsqueeze(-1).to(

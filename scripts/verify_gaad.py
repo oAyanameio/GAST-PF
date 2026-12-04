@@ -69,7 +69,7 @@ if os.path.exists(CKPT):
     print("  TrajectoryForecaster strict load: OK")
     print("  missing:", r.missing_keys)
     print("  unexpected:", r.unexpected_keys)
-    print("  decoder class:", type(model.goal_guided_decoder).__name__)
+    print("  decoder class:", type(model.anchor_decoder).__name__)
 else:
     print("  checkpoint not found, skipped")
 

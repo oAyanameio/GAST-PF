@@ -7,9 +7,9 @@
 - └ 输入调制环节：ObservationPriorStrengthMamba
 - └ 历史状态聚合环节：ObservationPriorStrengthHistoryAggregation
 
-类名是代码实现标识，论文正文使用左侧名称。实例属性名
-（``framewise_interaction`` / ``observation_prior_strength_aggregation``）
-保留历史命名，以保证既有 checkpoint 的键不变、可直接加载。
+类名是代码实现标识，论文正文使用左侧名称。实例属性名与类名保持语义
+一致（``spatial_interaction`` / ``temporal_gap_mamba``）；更早的属性名由
+``_LEGACY_STATE_DICT_PREFIXES`` 在加载时自动归一，旧 checkpoint 仍可直接加载。
 """
 
 import torch
@@ -469,12 +469,20 @@ class TemporalGapAwareMamba(nn.Module):
 class ObservationPriorEncoder(nn.Module):
     """实现观测先验感知时空编码器及观测先验强度加权时序聚合。"""
 
+    # 旧 checkpoint 参数前缀 -> 当前前缀。按顺序应用，可链式匹配：
+    # 最早的 state_strength_* 先归一为 observation_prior_strength_*，
+    # 再进一步归一为当前的 temporal_gap_mamba。
     _LEGACY_STATE_DICT_PREFIXES = (
         ("state_strength_decay_logit", "observation_prior_strength_decay_logit"),
         ("state_strength_aggregation.", "observation_prior_strength_aggregation."),
         (
             "observation_prior_strength_aggregation.history_readout.",
             "observation_prior_strength_aggregation.history_aggregation.",
+        ),
+        ("framewise_interaction.", "spatial_interaction."),
+        (
+            "observation_prior_strength_aggregation.",
+            "temporal_gap_mamba.",
         ),
     )
 
@@ -493,7 +501,7 @@ class ObservationPriorEncoder(nn.Module):
         use_observation_prior_strength_history_aggregation: bool = True,
     ):
         super().__init__()
-        self.framewise_interaction = SpatialInteractionAwareModule(
+        self.spatial_interaction = SpatialInteractionAwareModule(
             input_dim,
             embed_dim,
             num_heads,
@@ -505,7 +513,7 @@ class ObservationPriorEncoder(nn.Module):
         self.observation_prior_strength_decay_logit = nn.Parameter(
             torch.tensor(-2.2521685)
         )
-        self.observation_prior_strength_aggregation = (
+        self.temporal_gap_mamba = (
             TemporalGapAwareMamba(
                 embed_dim,
                 depth=depth,
@@ -569,14 +577,14 @@ class ObservationPriorEncoder(nn.Module):
         source_eligibility, observation_prior_strength, _ = build_observation_prior(
             valid_mask, self.observation_prior_strength_decay, padding
         )
-        interaction_states = self.framewise_interaction(
+        interaction_states = self.spatial_interaction(
             x,
             mask,
             padding,
             positions=positions,
             source_eligibility=source_eligibility,
         )
-        output, _ = self.observation_prior_strength_aggregation(
+        output, _ = self.temporal_gap_mamba(
             interaction_states, observation_prior_strength
         )
 

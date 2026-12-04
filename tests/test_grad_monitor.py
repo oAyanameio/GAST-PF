@@ -22,11 +22,11 @@ class _FakeNet(torch.nn.Module):
     def __init__(self):
         super().__init__()
         self.observation_encoder = torch.nn.Module()
-        self.observation_encoder.framewise_interaction = torch.nn.Linear(4, 4)
-        self.observation_encoder.observation_prior_strength_aggregation = torch.nn.Module()
-        self.observation_encoder.observation_prior_strength_aggregation.mamba = torch.nn.Linear(4, 4)
-        self.observation_encoder.observation_prior_strength_aggregation.history_aggregation = torch.nn.Linear(4, 4)
-        self.goal_guided_decoder = torch.nn.Linear(4, 4)
+        self.observation_encoder.spatial_interaction = torch.nn.Linear(4, 4)
+        self.observation_encoder.temporal_gap_mamba = torch.nn.Module()
+        self.observation_encoder.temporal_gap_mamba.mamba = torch.nn.Linear(4, 4)
+        self.observation_encoder.temporal_gap_mamba.history_aggregation = torch.nn.Linear(4, 4)
+        self.anchor_decoder = torch.nn.Linear(4, 4)
         self.other_head = torch.nn.Linear(4, 4)
 
 
@@ -45,20 +45,22 @@ def _seed_grads(module, scale=1.0):
 
 
 def test_group_of_maps_modules():
-    assert group_of("observation_encoder.framewise_interaction.patch_embed.0.weight") == "enc.interaction"
+    assert group_of("observation_encoder.spatial_interaction.patch_embed.0.weight") == "enc.interaction"
     assert group_of(
-        "observation_encoder.observation_prior_strength_aggregation.mamba.mamba_blocks.0.mixer.A_log"
+        "observation_encoder.temporal_gap_mamba.mamba.mamba_blocks.0.mixer.A_log"
     ) == "enc.mamba"
     assert group_of(
         "observation_encoder.observation_prior_strength_decay_logit"
     ) == "enc.observation_prior_strength"
     assert group_of(
-        "observation_encoder.observation_prior_strength_aggregation.history_aggregation.score.weight"
+        "observation_encoder.temporal_gap_mamba.history_aggregation.score.weight"
     ) == "enc.history_aggregation"
-    assert group_of("goal_guided_decoder.x.weight") == "decoder"
+    assert group_of("anchor_decoder.x.weight") == "decoder"
     assert group_of("neighbor_prediction_head.0.weight") == "aux.neighbor_head"
     assert group_of("future_time_embedding.0.weight") == "aux.time_embed"
     assert group_of("something_else") == "other"
+    # 旧键名由 checkpoint 加载钩子归一，group_of 本身不做映射
+    assert group_of("observation_encoder.framewise_interaction.patch_embed.0.weight") == "enc.other"
 
 
 def test_disabled_when_interval_zero():

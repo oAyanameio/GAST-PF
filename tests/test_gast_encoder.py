@@ -75,13 +75,13 @@ def test_content_only_history_aggregation_uses_scores_without_prior_strength_wei
 
 def test_gast_uses_complete_observation_prior_stages():
     gast = ObservationPriorEncoder(embed_dim=16, num_heads=4, depth=1)
-    assert isinstance(gast.framewise_interaction, SpatialInteractionAwareModule)
-    assert hasattr(gast.framewise_interaction, "interaction_bias")
+    assert isinstance(gast.spatial_interaction, SpatialInteractionAwareModule)
+    assert hasattr(gast.spatial_interaction, "interaction_bias")
     assert hasattr(
-        gast.observation_prior_strength_aggregation.history_aggregation,
+        gast.temporal_gap_mamba.history_aggregation,
         "score",
     )
-    blocks = gast.observation_prior_strength_aggregation.mamba.mamba_blocks
+    blocks = gast.temporal_gap_mamba.mamba.mamba_blocks
     assert len(blocks) == 1
 
 
@@ -96,15 +96,15 @@ def test_gast_structural_switches_disable_their_target_components():
         use_observation_prior_strength_history_aggregation=False,
     )
 
-    assert gast.framewise_interaction.use_source_filter is False
-    assert gast.framewise_interaction.interaction_bias is None
+    assert gast.spatial_interaction.use_source_filter is False
+    assert gast.spatial_interaction.interaction_bias is None
     assert (
-        gast.observation_prior_strength_aggregation.mamba
+        gast.temporal_gap_mamba.mamba
         .use_observation_prior_strength_modulation
         is False
     )
     assert (
-        gast.observation_prior_strength_aggregation.history_aggregation
+        gast.temporal_gap_mamba.history_aggregation
         .use_observation_prior_strength_history_aggregation
         is False
     )
@@ -209,7 +209,7 @@ def test_forecaster_builds_only_the_gast_components():
 
     model = TrajectoryForecaster(num_modes=4)
     assert hasattr(model, "observation_encoder")
-    assert hasattr(model, "goal_guided_decoder")
+    assert hasattr(model, "anchor_decoder")
     assert not hasattr(model, "gast_scene_tail")
 
 
