@@ -191,3 +191,6 @@ docs/audits/raw/audit_v2_high_sdd_full.json
 
 # 一次性写作/审稿脚本与报告，本地保留不入库
 work/
+
+# 一次性术语补丁脚本（跑完即弃，不入库）
+scripts/patch_*_terminology.py

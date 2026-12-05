@@ -1,7 +1,7 @@
-# TrajImpute release 来源核验与数据审计（TrajGap-Bench 底层数据）
+# TrajImpute release 来源核验与数据审计
 
 日期：2026-09-07（核验与审计完成）｜归档：2026-10-21
-定位：本文 TrajGap-Bench 的底层数据来源证明记录。原位于 `docs/research/选题.md` §八.0.1–§八.0.2，因该文档改写为论文描述而迁出，内容未改动事实。
+定位：本文是 TrajImpute 官方 Easy/Hard release 的来源、字段和缺失结构审计记录，供当前 direct 实验复用。旧 TrajGap-Bench 仅作为历史协议保留。
 代码引用：`src/datamodule/trajimpute_dataset.py` 头部注释指向本文件。
 
 ## 一、官方来源核验（仅依据官方仓库 github.com/Pranav-chib/TrajImpute、README 与论文 arXiv:2411.00174）
