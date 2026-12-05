@@ -81,9 +81,10 @@ def evaluate_predictions(pred: torch.Tensor, prob: torch.Tensor, target: torch.T
 class DirectEvaluator:
     """Accumulate exact and three-level missingness-stratified metrics."""
 
-    def __init__(self):
+    def __init__(self, include_severity: bool = True):
         # (scene, difficulty, split, missing_count) -> {metric: [values]}
         self.groups = defaultdict(lambda: defaultdict(list))
+        self.include_severity = bool(include_severity)
         # dimension -> value -> {metric: [values]}
         self.dimension_groups = defaultdict(
             lambda: defaultdict(lambda: defaultdict(list))
@@ -128,6 +129,9 @@ class DirectEvaluator:
             exact_means[(scene, diff, split, mc)] = entry
 
         out["by_severity"] = {}
+        if not self.include_severity:
+            return self._finish_dimensions_and_overall(out)
+
         severity_keys = sorted(
             {
                 (scene, diff, split, severity)
@@ -193,6 +197,9 @@ class DirectEvaluator:
                 f"{scene}/{diff}/{split}/severity={severity}"
             ] = entry
 
+        return self._finish_dimensions_and_overall(out)
+
+    def _finish_dimensions_and_overall(self, out):
         for dimension, values in sorted(self.dimension_groups.items()):
             out["by_dimension"][dimension] = {}
             for value, metrics in sorted(values.items(), key=lambda item: item[0]):

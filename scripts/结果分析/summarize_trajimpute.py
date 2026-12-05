@@ -1,10 +1,10 @@
-"""TrajGap-Bench 结果汇总。
+"""Clean/Easy/Hard direct prediction result summary.
 
-扫描 TrajGap-Bench 输出根目录下的结果文件，
-按 scene/seed/variant 聚合 minFDE20 等指标，输出：
+扫描条件化输出根目录下的结果文件，按 condition/scene/seed/variant
+聚合 minFDE20 等指标，输出：
   summary.json / summary.csv / comparison.md
 
-只纳入 TrajGap-Bench 和 K=20；历史实验结果不会进入正式汇总。
+只纳入 Clean/Easy/Hard 和 K=20；历史协议结果不会进入正式汇总。
 """
 
 import argparse
@@ -14,17 +14,16 @@ from collections import defaultdict
 from pathlib import Path
 
 METRICS = ["minADE20", "minFDE20"]
-SCENES = ["ETH-M", "HOTEL-M", "UNIV-M", "ZARA1-M", "ZARA2-M"]
+SCENES = ["ETH", "HOTEL", "UNIV", "ZARA1", "ZARA2"]
 FORMAL_K = 20
-CANONICAL_PROTOCOL = "TrajGap-Bench"
-CANONICAL_PROTOCOL_VALUES = {"trajgap-bench", CANONICAL_PROTOCOL}
+FORMAL_PROTOCOLS = {"clean", "easy", "hard"}
 
 
 def protocol_label(manifest, meta):
-    """Return the formal benchmark protocol label."""
+    """Return the condition protocol label without importing legacy protocols."""
     raw = manifest.get("protocol") or meta.get("protocol")
-    if raw in CANONICAL_PROTOCOL_VALUES:
-        return CANONICAL_PROTOCOL
+    if raw in FORMAL_PROTOCOLS:
+        return raw
     return raw or "?"
 
 
@@ -80,24 +79,24 @@ def agg(rows, key_fields):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--root", default="outputs/trajgap_bench")
+    ap.add_argument("--root", default="outputs/gast_conditions")
     args = ap.parse_args()
     root = Path(args.root)
     all_rows = collect(root)
     rows = [row for row in all_rows
-            if row["K"] == FORMAL_K and row["protocol"] == CANONICAL_PROTOCOL]
+            if row["K"] == FORMAL_K and row["protocol"] in FORMAL_PROTOCOLS]
     excluded = [
         {
             "run_dir": row["run_dir"],
             "K": row["K"],
             "protocol": row["protocol"],
             "reason": (
-                f"TrajGap-Bench formal summary requires protocol={CANONICAL_PROTOCOL} "
+                f"formal summary requires protocol in {sorted(FORMAL_PROTOCOLS)} "
                 f"and K={FORMAL_K}"
             ),
         }
         for row in all_rows
-        if row["K"] != FORMAL_K or row["protocol"] != CANONICAL_PROTOCOL
+        if row["K"] != FORMAL_K or row["protocol"] not in FORMAL_PROTOCOLS
     ]
     if not rows:
         if excluded:
@@ -126,9 +125,9 @@ def main():
         w.writerows(rows)
 
     # comparison.md：明细与聚合表
-    md = ["# TrajGap-Bench 模型重训结果汇总\n"]
+    md = ["# GAST Clean/Easy/Hard direct prediction results\n"]
     md.append("数据来源：`" + str(root) + "`；训练与评估均为 direct 重训，K=20；")
-    md.append("训练、验证和测试均使用 TrajGap 固定划分；所有误差指标越低越好。\n")
+    md.append("每个条件使用其独立数据源与 train/val/test 划分；所有误差指标越低越好。\n")
 
     md.append("## 各版本×场景×seed 明细\n")
     md.append("| variant | scene | protocol | seed | n | minADE20 | minFDE20 |")

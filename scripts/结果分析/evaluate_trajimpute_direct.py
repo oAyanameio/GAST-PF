@@ -1,11 +1,11 @@
-"""TrajGap-Bench 直接缺失预测评估入口。
+"""GAST Clean/Easy/Hard direct prediction evaluator.
 
-正式协议直接评估 TrajGap test 划分：
+The evaluator reads the condition-specific test split without imputation:
   PYTHONPATH=. python scripts/结果分析/evaluate_trajimpute_direct.py \
       --checkpoint outputs/.../checkpoints/xxx.ckpt \
-      --scene ETH-M --split test --K 20 --variant GAST
+      --scene ETH --condition Easy --split test --K 20 --variant GAST
 
-输出：outputs/trajgap_bench/<scene>_<split>_<variant>_seed<seed>/results.json
+Outputs are written below the runner-owned condition directory.
 层级：scene/split/missing_count/variant/seed；K 显式写入 meta；
 外部参考数字（TrajImpute 原论文）只能以 external_reference 单独存放，不混入。
 """
@@ -20,15 +20,14 @@ import torch
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
-BENCHMARK_NAME = "TrajGap-Bench"
 LEGACY_VARIANT_ALIASES = {
     "GAST-content-only-readout": "GAST-content-only-history-aggregation",
 }
 
+from src.datamodule.ethucy_clean_dataset import EthUcyCleanDataset  # noqa: E402
 from src.datamodule.trajimpute_dataset import (  # noqa: E402
-    TRAJGAP_DATASET_LABEL,
-    TrajGapDataset, trajimpute_collate_fn,
-    inspect_clean_source,
+    TrajImputeDataset,
+    trajimpute_collate_fn,
 )
 from src.evaluation.trajimpute_direct import DirectEvaluator, save_results  # noqa: E402
 
@@ -197,7 +196,7 @@ def run_evaluation(model, dataset, K, scene, difficulty, split, variant, seed,
     model = model.to(device).eval()
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=False,
                         num_workers=num_workers, collate_fn=trajimpute_collate_fn)
-    evaluator = DirectEvaluator()
+    evaluator = DirectEvaluator(include_severity=difficulty != "Clean")
     n_batches = 0
     for batch in loader:
         batch_dev = {
@@ -238,14 +237,11 @@ def run_evaluation(model, dataset, K, scene, difficulty, split, variant, seed,
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data-root", default="/home/lbh/TrajImpute/dataset/TrajImpute")
+    ap.add_argument("--data-root", required=True)
     ap.add_argument("--scene", required=True)
-    ap.add_argument(
-        "--difficulty",
-        default=TRAJGAP_DATASET_LABEL,
-        choices=[TRAJGAP_DATASET_LABEL],
-        help="TrajGap 为公开数据集名称",
-    )
+    ap.add_argument("--condition", required=True, choices=["Clean", "Easy", "Hard"])
+    ap.add_argument("--protocol", required=True, choices=["clean", "easy", "hard"])
+    ap.add_argument("--difficulty", required=True, choices=["Clean", "Easy", "Hard"])
     ap.add_argument("--split", default="test", choices=["train", "val", "test"])
     ap.add_argument(
         "--variant",
@@ -260,19 +256,26 @@ def main():
     ap.add_argument("--untrained", action="store_true",
                     help="未训练模型冒烟（结果无意义，仅验证管线）")
     ap.add_argument("--max-batches", type=int, default=None)
-    ap.add_argument("--output-root", default="outputs/trajgap_bench")
+    ap.add_argument("--output-root", required=True)
     ap.add_argument("--device", default="cuda:0")
     args = ap.parse_args()
     if args.K != 20:
-        raise SystemExit("TrajGap-Bench 正式评估固定 K=20")
+        raise SystemExit("Clean/Easy/Hard direct evaluation requires K=20")
 
     torch.manual_seed(args.seed)
-    if args.difficulty != TRAJGAP_DATASET_LABEL:
-        raise SystemExit("TrajGap-Bench 正式评估不按难度子集划分")
-    args.difficulty = TRAJGAP_DATASET_LABEL
-    dataset = TrajGapDataset(args.data_root, args.scene, args.split)
-    # TrajGap 主协议不做难度子集过滤；保留总行数用于完整性审计。
-    n_total_rows = int(dataset.missing_counts.shape[0])
+    if args.condition == "Clean":
+        if args.protocol != "clean" or args.difficulty != "Clean":
+            raise SystemExit("Clean condition requires protocol=clean and difficulty=Clean")
+        dataset = EthUcyCleanDataset(args.data_root, args.scene, args.split)
+        n_total_rows = len(dataset)
+    else:
+        expected_protocol = args.condition.lower()
+        if args.protocol != expected_protocol or args.difficulty != args.condition:
+            raise SystemExit(f"{args.condition} condition/protocol mismatch")
+        dataset = TrajImputeDataset(
+            args.data_root, f"{args.scene}-M", args.condition, args.split
+        )
+        n_total_rows = len(dataset)
     n_kept_focal = len(dataset)
     n_filtered_out = 0
     model = build_model(args.variant, args.K)
@@ -298,15 +301,19 @@ def main():
     )
 
     meta = {
-        "dataset": BENCHMARK_NAME,
+        "dataset": "ETH/UCY canonical" if args.condition == "Clean" else "TrajImpute",
         "data_root": args.data_root,
         "scene": args.scene,
+        "condition": args.condition,
+        "task": "direct_prediction",
+        "imputation": False,
+        "direct_prediction": True,
         "difficulty": args.difficulty,
         "split": args.split,
         "variant": args.variant,
         "seed": args.seed,
         "K": args.K,
-        "evaluator": "src/evaluation/trajimpute_direct.py (TrajGap-Bench direct, no imputation)",
+        "evaluator": "scripts/结果分析/evaluate_trajimpute_direct.py (GAST direct prediction)",
         "git_revision": get_git_revision(),
         "untrained_smoke": bool(args.untrained),
         "checkpoint": ckpt_info,
@@ -315,16 +322,18 @@ def main():
             f"minFDE{args.K}": f"unweighted minimum FDE over all K={args.K} modes",
         },
         "external_reference": None,
-        "release_subset": inspect_clean_source(args.data_root),
-        "protocol": BENCHMARK_NAME,
+        "protocol": args.protocol,
         "zero_missing_only": False,
         "n_samples_kept": n_kept_focal,
         "n_samples_total_rows": n_total_rows,
         "n_filtered_out": n_filtered_out,
+        "source_files": list(dataset.source_files),
+        "source_scenes": list(dataset.source_scenes),
+        "missingness_summary": "disabled_for_clean" if args.condition == "Clean" else "enabled",
     }
     tag = "untrained" if args.untrained else "ckpt"
     out_dir = Path(args.output_root) / (
-        f"{args.scene}_{args.difficulty}_{args.split}_{args.variant}_seed{args.seed}_{tag}")
+        f"{args.scene}_{args.condition}_{args.split}_{args.variant}_seed{args.seed}_{tag}")
     if out_dir.exists():
         raise SystemExit(f"输出目录已存在，拒绝覆盖: {out_dir}")
     out_path = save_results(results, meta, out_dir / "results.json")

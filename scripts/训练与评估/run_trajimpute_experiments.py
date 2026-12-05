@@ -1,8 +1,8 @@
-"""TrajGap-Bench 缺失数据重训入口。
+"""Clean/Easy/Hard direct prediction experiment runner.
 
-协议（任务书 2026-09-07 + 方案 §1.4）：
-- 默认使用 `GAST + TrajGap-Bench`；
-- TrajGap 数据集用于 direct 缺失历史预测；
+正式条件：
+- `Clean` 使用 raw ETH/UCY scene pkl 的 canonical LOO 组合；
+- `Easy` 与 `Hard` 分别使用官方 TrajImpute release；
 - 每个场景从头训练，不使用零样本 checkpoint；
 - 训练输出、验证选点和测试评估统一使用 K=20；
 - 每个实验写入独立 manifest，拒绝把不同数据源混为同一协议；
@@ -11,16 +11,18 @@
 
 用法：
   PYTHONNOUSERSITE=1 PYTHONPATH=. python scripts/训练与评估/run_trajimpute_experiments.py \
-      --protocol trajgap-bench --variant GAST \
-      --scenes ETH-M HOTEL-M UNIV-M ZARA1-M ZARA2-M \
-      --seed 2024 --gpu 3 --output-root outputs/trajgap_bench
+      --protocol easy --variant GAST \
+      --scenes ETH HOTEL UNIV ZARA1 ZARA2 \
+      --seed 2024 --gpu 2 --output-root outputs/gast_conditions_easy
 """
 
 import argparse
 import csv
 import fcntl
+import hashlib
 import json
 import os
+import pickle
 import shutil
 import subprocess
 import sys
@@ -33,19 +35,17 @@ REPO = Path(__file__).resolve().parents[2]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
-from src.datamodule.trajimpute_dataset import (  # noqa: E402
-    TRAJGAP_DATASET_LABEL,
-)
 from src.model.trajectory_loss import TRAJECTORY_LOSS_IMPL  # noqa: E402
 PY = sys.executable
 CONFIG_NAME = "config_missing_aware_trajimpute"
 EVAl_SCRIPT = REPO / "scripts/结果分析/evaluate_trajimpute_direct.py"
 
-SCENES = ["ETH-M", "HOTEL-M", "UNIV-M", "ZARA1-M", "ZARA2-M"]
+SCENES = ["ETH", "HOTEL", "UNIV", "ZARA1", "ZARA2"]
 DIRECT_NUM_MODES = 20
-CANONICAL_BENCHMARK = "TrajGap-Bench"
-DEFAULT_PROTOCOL = "trajgap-bench"
+DEFAULT_PROTOCOL = "clean"
 DEFAULT_VARIANT = "GAST"
+TRAJIMPUTE_ROOT = "/home/lbh/TrajImpute/dataset/TrajImpute"
+CLEAN_ROOT = "/home/lbh/datasets/trajectory_prediction/eth_ucy/original"
 OPTIMIZER_POLICY = "adamw_complete_module_local_v1"
 _LEGACY_VARIANT_ALIASES = {
     "GAST-content-only-readout": "GAST-content-only-history-aggregation",
@@ -78,20 +78,49 @@ VARIANTS = {
 }
 
 PROTOCOLS = {
-    "trajgap-bench": {
-        "dataset": "trajgap",
-        "difficulty": TRAJGAP_DATASET_LABEL,
-        "train_difficulties": [TRAJGAP_DATASET_LABEL],
-        "val_difficulties": [TRAJGAP_DATASET_LABEL],
-        "test_difficulties": [TRAJGAP_DATASET_LABEL],
+    "clean": {
+        "dataset": "ethucy-clean-loo",
+        "condition": "Clean",
+        "difficulty": "Clean",
+        "data_root": CLEAN_ROOT,
+        "config_name": "config_clean",
+        "test_difficulties": ["Clean"],
+        "suffix": "_clean",
+    },
+    "easy": {
+        "dataset": "TrajImpute",
+        "condition": "Easy",
+        "difficulty": "Easy",
+        "data_root": TRAJIMPUTE_ROOT,
+        "config_name": CONFIG_NAME,
+        "train_difficulties": ["Easy"],
+        "val_difficulties": ["Easy"],
+        "test_difficulties": ["Easy"],
         "train_sampling_scheme": "natural",
-        "suffix": "_trajgap",
+        "suffix": "_easy",
+        "scene_suffix": "-M",
+        "scene_prefix": "",
+    },
+    "hard": {
+        "dataset": "TrajImpute",
+        "condition": "Hard",
+        "difficulty": "Hard",
+        "data_root": TRAJIMPUTE_ROOT,
+        "config_name": CONFIG_NAME,
+        "train_difficulties": ["Hard"],
+        "val_difficulties": ["Hard"],
+        "test_difficulties": ["Hard"],
+        "train_sampling_scheme": "natural",
+        "suffix": "_hard",
+        "scene_suffix": "-M",
+        "scene_prefix": "",
     },
 }
 
-RESUME_CONTRACT_VERSION = 4
+RESUME_CONTRACT_VERSION = 5
 RESUME_CONTRACT_FIELDS = (
-    "protocol", "dataset", "data_root", "files", "scene", "model_version",
+    "protocol", "condition", "dataset", "task", "data_root", "files",
+    "source_provenance", "scene", "model_version",
     "model_config", "seed", "batch_size",
     "epochs", "precision", "lr", "weight_decay", "optimizer_policy",
     "train_sampling_scheme", "train_sampling_seed", "monitor", "K",
@@ -108,8 +137,66 @@ def resolve_scenes(scenes):
 
 def checkpoint_monitor(num_modes):
     if num_modes != DIRECT_NUM_MODES:
-        raise ValueError(f"TrajGap-Bench requires K={DIRECT_NUM_MODES}")
+        raise ValueError(f"formal GAST conditions require K={DIRECT_NUM_MODES}")
     return f"val_new_minFDE{num_modes}"
+
+
+def protocol_source_paths(data_root, protocol_cfg, scene, split):
+    """Return the exact source pickle(s) consumed for one condition/split."""
+    if scene not in SCENES:
+        raise ValueError(f"unknown scene {scene!r}; expected one of {SCENES}")
+    if split not in {"train", "val", "test"}:
+        raise ValueError(f"unknown split {split!r}")
+    root = Path(data_root).expanduser().resolve()
+    if protocol_cfg["dataset"] == "ethucy-clean-loo":
+        sources = (scene,) if split == "test" else tuple(
+            item for item in SCENES if item != scene
+        )
+        return [
+            root / item.lower() / f"{item.lower()}_{split}.pkl"
+            for item in sources
+        ]
+    source_scene = f"{scene}{protocol_cfg.get('scene_suffix', '')}"
+    return [
+        root / source_scene / protocol_cfg["difficulty"] / f"data_{split}.pkl"
+    ]
+
+
+def source_file_record(path, data_root):
+    """Hash one consumed pickle and record its focal-row count."""
+    path = Path(path).resolve()
+    root = Path(data_root).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"experiment source file not found: {path}")
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    with path.open("rb") as handle:
+        payload = pickle.load(handle)
+    key = "traj" if "traj" in payload else "obs_traj"
+    if key not in payload:
+        raise ValueError(f"{path}: no trajectory array for focal-row count")
+    return {
+        "path": path.relative_to(root).as_posix(),
+        "sha256": digest.hexdigest(),
+        "size_bytes": path.stat().st_size,
+        "focal_rows": int(payload[key].shape[0]),
+    }
+
+
+def build_source_provenance(data_root, protocol_cfg, scenes):
+    records = {}
+    relative_files = {}
+    for scene in scenes:
+        records[scene] = {}
+        relative_files[scene] = {}
+        for split in ("train", "val", "test"):
+            paths = protocol_source_paths(data_root, protocol_cfg, scene, split)
+            scene_records = [source_file_record(path, data_root) for path in paths]
+            records[scene][split] = scene_records
+            relative_files[scene][split] = [item["path"] for item in scene_records]
+    return relative_files, records
 
 
 def make_resume_contract(manifest):
@@ -558,37 +645,23 @@ def select_best_checkpoint(train_dir, monitor):
 
 def build_manifest(args, protocol_cfg):
     data_root = Path(args.data_root)
+    is_clean = protocol_cfg["dataset"] == "ethucy-clean-loo"
     train_difficulties = protocol_cfg.get("train_difficulties", [protocol_cfg["difficulty"]])
     val_difficulties = protocol_cfg.get("val_difficulties", [protocol_cfg["difficulty"]])
     test_difficulties = protocol_cfg.get("test_difficulties", [protocol_cfg["difficulty"]])
-    def source_files(scene_name, split, difficulty):
-        if difficulty == TRAJGAP_DATASET_LABEL:
-            return [
-                f"{scene_name}/Easy/data_{split}.pkl",
-                f"{scene_name}/Hard/data_{split}.pkl",
-            ]
-        return [f"{scene_name}/{difficulty}/data_{split}.pkl"]
 
-    files = {
-        scene: {
-            "train": [path for difficulty in train_difficulties
-                       for path in source_files(scene, "train", difficulty)],
-            "val": [path for difficulty in val_difficulties
-                     for path in source_files(scene, "val", difficulty)],
-            "test": [path for difficulty in test_difficulties
-                      for path in source_files(scene, "test", difficulty)],
-        }
-        for scene in args.scenes
-    }
+    files, source_provenance = build_source_provenance(
+        data_root, protocol_cfg, args.scenes
+    )
+
     manifest = {
-        "protocol": CANONICAL_BENCHMARK,
-        "dataset": (
-            CANONICAL_BENCHMARK
-            if protocol_cfg.get("dataset") == "trajgap"
-            else "TrajImpute"
-        ),
+        "protocol": args.protocol,
+        "condition": protocol_cfg["condition"],
+        "dataset": protocol_cfg["dataset"],
+        "task": "direct_prediction",
+        "source_provenance": source_provenance,
         "data_source": {
-            "type": "official_release",
+            "type": "canonical_ethucy_raw_pkl_loo" if is_clean else "official_trajimpute_release",
             "root": str(data_root),
             "difficulty": protocol_cfg["difficulty"],
             "train_difficulties": train_difficulties,
@@ -597,7 +670,8 @@ def build_manifest(args, protocol_cfg):
             "train_sampling_scheme": protocol_cfg.get("train_sampling_scheme", "natural"),
             "train_sampling_seed": args.train_sampling_seed,
             "direct_prediction": True,
-            "is_trajimpute_clean_split": False,
+            "imputation": False,
+            "source_kind": "raw_ethucy_scene_pkl_loo" if is_clean else "official_trajimpute_pkl",
         },
         "data_root": str(data_root),
         "scenes": args.scenes,
@@ -619,15 +693,12 @@ def build_manifest(args, protocol_cfg):
         "train_sampling_scheme": protocol_cfg.get("train_sampling_scheme", "natural"),
         "train_sampling_seed": args.train_sampling_seed,
         "sampling_definition": {
-            "natural": (
-                "TrajGap training split "
-                "source samples concatenated and shuffled"
-            ),
+            "natural": "condition-specific source samples concatenated and shuffled",
         },
         "monitor": checkpoint_monitor(args.K),
         "K": args.K,
         "initialization_checkpoint": args.init_checkpoint,
-        "training_mode": "retrain_missing_data",
+        "training_mode": "retrain_condition_specific",
         "zero_missing_only": False,
         "gpu": args.gpu,
         "started": datetime.now().isoformat(timespec="seconds"),
@@ -647,6 +718,9 @@ def scene_manifest(manifest, scene):
     result["scene"] = scene
     result["scenes"] = [scene]
     result["files"] = {scene: manifest["files"][scene]}
+    result["source_provenance"] = {
+        scene: manifest["source_provenance"][scene]
+    }
     result["resume_contract"] = make_resume_contract(result)
     return result
 
@@ -664,8 +738,8 @@ def sh(cmd, log_path, env=None):
 
 
 def _run_one_scene_locked(args, scene, protocol_cfg, manifest, gpu_env):
-    if protocol_cfg["dataset"] != "trajgap":
-        raise ValueError("run_one_scene 只接受 TrajGap protocol")
+    if protocol_cfg["dataset"] not in {"TrajImpute", "ethucy-clean-loo"}:
+        raise ValueError("unsupported experiment dataset")
     tag = f"{args.variant}_{scene}_{args.protocol}_seed{args.seed}"
     tag += "_uni"
     run_dir = Path(args.output_root) / tag
@@ -702,8 +776,9 @@ def _run_one_scene_locked(args, scene, protocol_cfg, manifest, gpu_env):
     log = run_dir / "runner.log"
 
     # 训练
+    config_name = protocol_cfg["config_name"]
     train_overrides = [
-        f"scene={scene}",
+        f"scene={protocol_cfg.get('scene_prefix', '')}{scene}{protocol_cfg.get('scene_suffix', '')}",
         f"difficulty={protocol_cfg['difficulty']}",
         f"train_difficulties={protocol_cfg.get('train_difficulties', [protocol_cfg['difficulty']])}",
         f"val_difficulties={protocol_cfg.get('val_difficulties', [protocol_cfg['difficulty']])}",
@@ -736,7 +811,7 @@ def _run_one_scene_locked(args, scene, protocol_cfg, manifest, gpu_env):
         train_overrides += [f"limit_train_batches={args.limit_batches}",
                             f"limit_val_batches={args.limit_batches}"]
     train_cmd = [PY, "-u", "train.py",
-                 f"--config-name={CONFIG_NAME}"] + train_overrides + [
+                 f"--config-name={config_name}"] + train_overrides + [
         f"hydra.run.dir={run_dir / 'train'}"]
 
     # 断点续训：Lightning may version last.ckpt as last-vN.ckpt after resume.
@@ -779,7 +854,7 @@ def _run_one_scene_locked(args, scene, protocol_cfg, manifest, gpu_env):
             "error": str(error),
         }
 
-    # 评估：同一 checkpoint 只评估 TrajGap test 划分。
+    # 评估：同一 checkpoint 只评估当前条件的 test split。
     test_difficulties = protocol_cfg.get("test_difficulties", [protocol_cfg["difficulty"]])
     evaluations = []
     for test_difficulty in test_difficulties:
@@ -802,6 +877,8 @@ def _run_one_scene_locked(args, scene, protocol_cfg, manifest, gpu_env):
             "--data-root", args.data_root,
             "--scene", scene,
             "--difficulty", test_difficulty,
+            "--condition", protocol_cfg["condition"],
+            "--protocol", args.protocol,
             "--split", "test",
             "--variant", args.variant,
             "--K", str(args.K),
@@ -853,7 +930,7 @@ def main():
         choices=list(VARIANTS),
     )
     ap.add_argument("--scenes", nargs="+", default=None)
-    ap.add_argument("--data-root", default="/home/lbh/TrajImpute/dataset/TrajImpute")
+    ap.add_argument("--data-root", default=None)
     ap.add_argument("--precision", default="bf16")
     ap.add_argument("--seed", type=int, default=2024)
     ap.add_argument("--gpu", type=int, default=0)
@@ -866,7 +943,7 @@ def main():
     ap.add_argument("--train-sampling-seed", type=int, default=None,
                     help="sampler seed；默认跟随 --seed")
     ap.add_argument("--K", type=int, default=DIRECT_NUM_MODES, choices=[DIRECT_NUM_MODES])
-    ap.add_argument("--output-root", default="outputs/trajgap_bench")
+    ap.add_argument("--output-root", default="outputs/gast_conditions")
     ap.add_argument(
         "--init-checkpoint",
         default=None,
@@ -887,13 +964,11 @@ def main():
     args.scenes = resolve_scenes(args.scenes)
 
     if args.K != DIRECT_NUM_MODES:
-        raise SystemExit("TrajGap-Bench 正式重训协议固定 K=20")
+        raise SystemExit("Clean/Easy/Hard formal conditions require K=20")
 
     protocol_cfg = PROTOCOLS[args.protocol]
-    if args.protocol != DEFAULT_PROTOCOL:
-        raise SystemExit("正式实验只允许 TrajGap-Bench")
-    if protocol_cfg["dataset"] != "trajgap":
-        raise SystemExit("正式实验必须使用 TrajGap 数据适配器")
+    if args.data_root is None:
+        args.data_root = protocol_cfg["data_root"]
     args.data_root = str(Path(args.data_root).expanduser().resolve())
     if args.init_checkpoint is not None:
         args.init_checkpoint = str(Path(args.init_checkpoint).expanduser().resolve())

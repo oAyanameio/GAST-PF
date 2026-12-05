@@ -404,6 +404,8 @@ class TrajImputeDataset(Dataset):
         path = Path(data_root) / scene / difficulty / f"data_{split}.pkl"
         obs, pred, frame_valid, seq_start_end = load_trajimpute_pkl(path, obs_len, pred_len)
         self.file_path = path
+        self.source_files = [str(path.resolve())]
+        self.source_scenes = (scene,)
         self.obs = obs
         self.pred = pred
         self.frame_valid = frame_valid
