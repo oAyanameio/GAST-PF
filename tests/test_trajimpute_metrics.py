@@ -99,6 +99,19 @@ def test_evaluator_grouping_manual():
     )
 
 
+def test_clean_evaluator_omits_missingness_severity_summary():
+    evaluator = DirectEvaluator(include_severity=False)
+    target = torch.zeros(1, 4, 2)
+    pred = torch.zeros(1, 2, 4, 2)
+    prob = torch.ones(1, 2)
+    evaluator.update(pred, prob, target, "ETH", "Clean", "test", 0)
+
+    result = evaluator.compute()
+
+    assert result["by_severity"] == {}
+    assert result["by_group"]["ETH/Clean/test/missing=0"]["n"] == 1
+
+
 def test_missing_severity_is_defined_by_percentage_of_eight_history_frames():
     assert missing_percentage(2) == pytest.approx(25.0)
     assert missing_percentage(3) == pytest.approx(37.5)

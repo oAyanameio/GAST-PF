@@ -344,5 +344,5 @@ def test_eval_output_leaves_other_scene_results_untouched(tmp_path):
 def test_scene_selection_uses_scene_names():
     from run_trajimpute_experiments import resolve_scenes
 
-    assert resolve_scenes(None) == ["ETH-M", "HOTEL-M", "UNIV-M", "ZARA1-M", "ZARA2-M"]
-    assert resolve_scenes(["HOTEL-M"]) == ["HOTEL-M"]
+    assert resolve_scenes(None) == ["ETH", "HOTEL", "UNIV", "ZARA1", "ZARA2"]
+    assert resolve_scenes(["HOTEL"]) == ["HOTEL"]
