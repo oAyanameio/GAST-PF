@@ -1,0 +1,51 @@
+defaults:
+  - datamodule: ethucy_clean
+  - model: gast_model_forecast
+  - _self_
+
+hydra:
+  run:
+    dir: outputs/${output}/${now:%Y%m%d-%H%M%S}
+
+seed: 2024
+scene: ETH
+# Checkpoints are selected on the final prediction head used by direct evaluation.
+monitor: val_new_minFDE20
+save_top_k: 1
+run_manifest_path:
+
+data_root: /home/lbh/datasets/trajectory_prediction/eth_ucy/original
+difficulty: Clean
+zero_missing_only: false
+train_difficulties: [Clean]
+val_difficulties: [Clean]
+train_sampling_scheme: natural
+train_sampling_seed: ${seed}
+checkpoint:
+pretrained_weights:
+output: gast_clean_${model_version}_${scene}
+clean_suffix: _clean
+
+num_workers: 4
+gpus: 1
+sync_bn: false
+batch_size: 64
+epochs: 100
+warmup_epochs: 5
+precision: bf16
+lr: 0.001
+weight_decay: 0.0001
+gradient_clip_val: 5
+gradient_clip_algorithm: norm
+
+limit_train_batches:
+limit_val_batches:
+limit_test_batches:
+log_model: all
+test: false
+model_version: GAST
+
+model:
+  target:
+    model:
+      num_modes: 20
