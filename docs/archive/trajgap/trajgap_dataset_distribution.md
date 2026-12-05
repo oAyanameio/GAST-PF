@@ -2,9 +2,9 @@
 
 > 统计口径：样本数按 `TrajGapDataset` 实际产生的 focal 行人轨迹计数，分别统计 TrajGap 的 train、test 和 validation 划分。
 
-![TrajGap 各场景数据划分分布](../figures/results/trajgap_dataset_distribution.png)
+![TrajGap 各场景数据划分分布](../../figures/results/trajgap_dataset_distribution.png)
 
-[PDF 矢量图](../figures/results/trajgap_dataset_distribution.pdf)
+[PDF 矢量图](../../figures/results/trajgap_dataset_distribution.pdf)
 
 | 场景 | Training | Test | Validation | 合计 |
 |---|---:|---:|---:|---:|
