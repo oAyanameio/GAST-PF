@@ -137,7 +137,34 @@ outputs/              训练与评估产物（逐场景 results.json）
 
 ## 当前结果
 
-`Clean / Easy / Hard` direct 结果矩阵正在按当前实验设计迁移与验收，尚未定稿；完整设计见 [TrajImpute direct 实验设计](docs/superpowers/specs/2026-12-04-trajimpute-official-direct-experiment-design.md)。旧 TrajGap-Bench/Mixed 数字仅保留在 [历史归档](docs/archive/trajgap/README.md)，不代表当前正式实验结果。
+下表采用 TrajImpute 论文（NeurIPS 2024 D&B）的对比实验格式，报告 Clean / Easy / Hard 三条件下各方法的 `minADE20/minFDE20`（米，越低越好）。前六列为 TrajImpute 官方论文报告的基线结果；`MoFlow` 为本项目在相同三条件下的 direct 复现（`K=20`，12 帧 horizon）；`GAST (ours)` 为本文方法，`--` 表示对应实验尚未完成，将随训练推进持续更新。
+
+| 场景 | 条件 | GraphTern | LBEBM-ET | SGCN-ET | EQmotion | TUTR | GPGraph | MoFlow | GAST (ours) |
+|---|---|---|---|---|---|---|---|---|---|
+| ETH | Clean | 0.42/0.58 | 0.36/0.53 | 0.36/0.57 | 0.40/0.61 | 0.40/0.61 | 0.43/0.63 | 0.47/0.69 | -- |
+| ETH | Easy-impute | 0.77/0.74 | 0.37/0.55 | 0.42/0.71 | 0.46/0.62 | 0.54/0.73 | 0.45/0.75 | 0.55/0.74 | 0.46/0.72 |
+| ETH | Hard-impute | 0.78/0.77 | 0.85/1.07 | 1.07/1.44 | 0.47/0.63 | 1.12/1.53 | 0.92/0.93 | 0.90/1.16 | 0.70/0.96 |
+| Hotel | Clean | 0.14/0.23 | 0.12/0.19 | 0.13/0.21 | 0.12/0.18 | 0.11/0.18 | 0.18/0.30 | 0.15/0.21 | -- |
+| Hotel | Easy-impute | 0.15/0.25 | 0.13/0.20 | 0.14/0.23 | 0.65/0.68 | 1.31/1.66 | 0.19/0.31 | 0.17/0.27 | 0.14/0.22 |
+| Hotel | Hard-impute | 1.68/1.42 | 3.31/4.13 | 3.21/3.92 | 0.72/0.74 | 3.36/3.95 | 1.89/1.70 | 0.43/0.64 | 0.39/0.59 |
+| UNV | Clean | 0.26/0.45 | 0.24/0.43 | 0.24/0.43 | 0.23/0.43 | 0.23/0.42 | 0.24/0.42 | 0.24/0.42 | -- |
+| UNV | Easy-impute | 0.27/0.47 | 0.30/0.51 | 0.29/0.51 | 0.37/0.61 | 0.31/0.49 | 0.25/0.44 | 0.26/0.44 | 0.25/0.43 |
+| UNV | Hard-impute | 0.50/0.51 | 0.64/1.01 | 0.77/1.21 | 0.39/0.70 | 0.59/0.85 | 0.53/0.50 | 0.46/0.72 | 0.44/0.67 |
+| ZARA1 | Clean | 0.21/0.37 | 0.19/0.33 | 0.20/0.35 | 0.18/0.32 | 0.18/0.34 | 0.17/0.31 | 0.18/0.31 | -- |
+| ZARA1 | Easy-impute | 0.22/0.38 | 0.20/0.35 | 0.22/0.38 | 0.27/0.43 | 0.24/0.41 | 0.18/0.32 | 0.19/0.33 | -- |
+| ZARA1 | Hard-impute | 0.96/1.25 | 0.37/0.60 | 0.61/0.97 | 0.28/0.44 | 0.50/0.77 | 0.58/0.45 | 0.33/0.50 | -- |
+| ZARA2 | Clean | 0.17/0.29 | 0.14/0.24 | 0.15/0.26 | 0.13/0.23 | 0.13/0.25 | 0.15/0.29 | 0.13/0.23 | -- |
+| ZARA2 | Easy-impute | 0.18/0.30 | 0.16/0.27 | 0.17/0.29 | 0.36/0.54 | 0.25/0.37 | 0.29/0.30 | 0.15/0.25 | -- |
+| ZARA2 | Hard-impute | 0.37/0.44 | 0.27/0.43 | 0.41/0.63 | 0.37/0.55 | 0.33/0.50 | 0.36/0.34 | 0.26/0.39 | -- |
+
+**口径说明**
+
+- TrajImpute 论文六列为其官方 README 报告值（`8→12` 帧，ADE/FDE）；MoFlow 与 GAST 均为 `K=20` 的 minADE/minFDE，取 12 帧终点口径。
+- 条件定义：Clean 为完整历史（GAST 侧为 canonical ETH/UCY LOO）；Easy-impute 为 `0≤missing≤4`；Hard-impute 为 `4≤missing≤7`。
+- `MoFlow` 的 Clean/Easy 使用其 `easy` 训练 checkpoint，Hard 使用 `hard` checkpoint（沿用其官方训练与选点流程）；GAST 每个条件独立从头训练，并按 `val_new_minFDE20` 选点。
+- 三条件并列展示、不合并排名；Clean 与 Easy/Hard 数据来源不同，不可混读。
+- 本表由 `scripts/结果分析/gen_readme_comparison.py` 生成：MoFlow 读 `results_trajimpute_K20_retrain/`，GAST 读 `outputs/formal_gast_seed2024_gpu2/`；GAST 实验完成后重新运行该脚本即可刷新表格。
+- 完整设计见 [TrajImpute direct 实验设计](docs/superpowers/specs/2026-12-04-trajimpute-official-direct-experiment-design.md)。旧 TrajGap-Bench/Mixed 数字仅保留在 [历史归档](docs/archive/trajgap/README.md)，不代表当前正式实验结果。
 
 ## 方法名称
 
