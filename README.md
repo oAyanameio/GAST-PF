@@ -1,12 +1,12 @@
 # GAST-PF
 
-GAST-PF 是面向**缺失历史直接未来预测**的研究代码库，核心方法为 **GAST**。当前正式实验使用 TrajImpute 官方 Easy/Hard release，并计划加入 canonical ETH/UCY Clean LOO 参照；不再把 TrajGap-Bench 作为正式协议或论文贡献。
+GAST-PF 是面向**缺失历史直接未来预测**的研究代码库，核心方法为 **GAST**。正式实验为 `Clean / Easy / Hard` 三条件矩阵：`Clean` 使用 canonical ETH/UCY leave-one-scene-out（LOO）完整历史数据作参照，`Easy / Hard` 使用 TrajImpute 官方 release 的对应缺失构造模式；三条件均为 direct 预测（不使用外部插补器）。旧 TrajGap-Bench / Mixed 结果仅作历史归档，不作为正式协议或论文贡献。
 
 | 项目 | 说明 |
 |---|---|
 | 方法 | `GAST`（Gap-Aware Spatio-Temporal Pedestrian Forecaster） |
 | 论文题目 | GAST：基于观测先验的时空缺失感知的行人轨迹预测 |
-| 数据集 | TrajImpute 官方 release：Easy / Hard；另有 canonical ETH/UCY Clean LOO 参照 |
+| 数据集 | TrajImpute 官方 release 的 Easy / Hard；canonical ETH/UCY Clean LOO 作完整历史参照 |
 | 实验任务 | GAST direct prediction：直接使用缺失历史和有效性掩码，不使用外部插补器 |
 | 任务 | 8 帧历史（显式缺失掩码）→ 12 帧未来，`K=20` |
 | 指标 | `minADE20` / `minFDE20` |
@@ -31,7 +31,7 @@ GAST
     └── 基于 ADE winner 指派的 Best-of-K Regression Loss + 邻居辅助预测
 ```
 
-锚点条件化解码与轨迹级模式排序是 GAST 的内置设计。当前仓库实现 GAST 及其**单因素结构消融**，见下表；正式 Clean/Easy/Hard runner 和结果汇总正在按当前实验计划迁移。
+锚点条件化解码与轨迹级模式排序是 GAST 的内置设计。当前仓库实现 GAST 及其**单因素结构消融**，见下表；正式 Clean/Easy/Hard 统一 runner、direct 评估器与结果汇总均已就位（见「训练与评估」）。
 
 | `--variant` | 关闭的组件 |
 |---|---|
@@ -41,6 +41,7 @@ GAST
 | `GAST-no-state-strength-modulation` | Mamba 输入强度调制 |
 | `GAST-content-only-history-aggregation` | 历史聚合中的强度加权 |
 | `GAST-no-goal-guidance` | 终点引导分支 |
+| `GAST-no-anchoring` | 末次有效观测锚点状态 |
 
 ## 环境安装
 
@@ -61,50 +62,65 @@ pip install mamba-ssm
 
 ## 数据准备
 
-正式缺失历史数据位于 `/home/lbh/TrajImpute/dataset/TrajImpute`。官方 release 覆盖 ETH-M、HOTEL-M、UNIV-M、ZARA1-M、ZARA2-M 五个场景及 Easy/Hard 的 train/val/test 划分。当前 direct 实验要求 Easy 与 Hard 分别训练、验证和测试，不使用 Mixed 合并训练。
+缺失历史数据位于 `/home/lbh/TrajImpute/dataset/TrajImpute`，官方 release 覆盖 ETH-M、HOTEL-M、UNIV-M、ZARA1-M、ZARA2-M 五个场景及 Easy/Hard 的 train/val/test 划分；Easy 与 Hard 分别训练、验证和测试，不使用 Mixed 合并训练。Clean 参照使用独立的 canonical ETH/UCY LOO pkl，根目录为 `/home/lbh/datasets/trajectory_prediction/eth_ucy/original`，场景名为 ETH/HOTEL/UNIV/ZARA1/ZARA2（不带 `-M` 后缀）。
 
 `direct` 表示模型直接使用带缺失掩码的历史进行预测，不使用外部插补，也不用未来真值填补历史。TrajGap-Bench 及其 Mixed 结果只保留在 [历史归档](docs/archive/trajgap/README.md) 中。
 
 ## 训练与评估
 
-```bash
-# 单场景 Easy smoke
-PYTHONPATH=. python train.py --config-name=config_missing_aware_trajimpute \
-    scene=ETH-M \
-    difficulty=Easy \
-    train_difficulties='[Easy]' \
-    val_difficulties='[Easy]' \
-    hydra.run.dir=outputs/trajimpute_easy_smoke/GAST_ETH-M
+统一入口为 `scripts/训练与评估/run_trajimpute_experiments.py`，按 `--protocol clean|easy|hard` 分别训练、验证选点与测试；每个场景独立从头训练，使用 `K=20`，并按最终预测头验证指标 `val_new_minFDE20` 选 checkpoint，每个实验写入独立 manifest。
 
-# 单场景 Easy smoke。Hard 条件需将 difficulty/train_difficulties/val_difficulties 改为 Hard。
-PYTHONNOUSERSITE=1 PYTHONPATH=. /home/lbh/.conda/envs/DeMo/bin/python train.py \
-    --config-name=config_missing_aware_trajimpute \
-    scene=ETH-M difficulty=Easy \
-    train_difficulties='[Easy]' val_difficulties='[Easy]' \
-    model_version=GAST \
-    hydra.run.dir=outputs/trajimpute_easy_smoke/GAST_ETH-M
+```bash
+# 正式实验：三条件矩阵（Clean / Easy / Hard 各跑一次）
+PYTHONNOUSERSITE=1 PYTHONPATH=. python scripts/训练与评估/run_trajimpute_experiments.py \
+    --protocol easy --variant GAST \
+    --scenes ETH HOTEL UNIV ZARA1 ZARA2 \
+    --seed 2024 --gpu 2 \
+    --output-root outputs/gast_conditions_easy
+
+# Clean 条件（canonical ETH/UCY LOO）：改 --protocol clean 即可，数据根目录默认指向
+#   /home/lbh/datasets/trajectory_prediction/eth_ucy/original
+# Hard 条件：改 --protocol hard，数据来自 TrajImpute 官方 release 的 hard 缺失构造
+
+# 消融：换 --variant 即可，如 --variant GAST-no-source-filter
+# smoke 试跑：加 --smoke，默认只跑 2 个 batch（--limit-batches 控制）
+```
+
+评估与汇总：
+
+```bash
+# 逐场景 direct 评估（runner 内部已自动调用；单独重跑时用）
+python scripts/结果分析/evaluate_trajimpute_direct.py \
+    --data-root /home/lbh/TrajImpute/dataset/TrajImpute \
+    --scene ETH-M --difficulty Easy --condition Easy --protocol easy \
+    --split test --variant GAST --K 20 --seed 2024 \
+    --checkpoint <path/to/checkpoint.ckpt> \
+    --output-root <output_dir>
+
+# 结果汇总（Clean/Easy/Hard 矩阵）
+python scripts/结果分析/summarize_trajimpute.py --root outputs/gast_conditions
 
 # 通用 checkpoint 评估
 python eval.py checkpoint='/path/to/ckpt' test=true
 ```
 
-上面的单场景命令只用于 smoke，不代表正式实验入口。Clean/Easy/Hard 统一 runner、direct evaluator 和结果生成器尚未完成迁移；旧 `--protocol trajgap-bench` 入口不应用于新主结果。checkpoint 文件名含 `=`（如 `epoch=73.ckpt`）时 Hydra override 需整体加引号。
+`Clean / Easy / Hard` 三条件的数据来源与训练条件不同（Clean 为 canonical ETH/UCY LOO，Easy/Hard 为官方 TrajImpute release 的缺失构造模式），结果矩阵并列展示但不可混读，也不合并排名。checkpoint 文件名含 `=`（如 `epoch=73.ckpt`）时 Hydra override 需整体加引号。
 
 ## 目录结构
 
 ```text
-conf/                 Hydra 配置（支持 TrajImpute Easy/Hard 单场景训练）
+conf/                 Hydra 配置（config_clean.yaml 为 Clean 主配置；支持 Clean/Easy/Hard 三条件）
 src/model/            TrajectoryForecaster、loss 与 LightningModule
 src/model/layers/     observation_aware_encoder.py（观测先验、逐帧交互建模、强度加权时序聚合）
                       gap_aware_anchor_decoder.py（缺失感知锚点解码器）
                       mamba/mamba_block.py（因果 Mamba 块）
-src/datamodule/       TrajImpute 官方 release 数据管线与历史 TrajGap 兼容适配器
+src/datamodule/       TrajImpute 官方 release 数据管线、Clean LOO 数据模块（ethucy_clean_*）与历史 TrajGap 兼容适配器
 src/evaluation/       direct 评估器（无未来泄漏，仅报 minADE/minFDE）
 src/metrics/          minADE / minFDE / MR
 src/utils/            Laplace NLL（旧实验兼容）、优化器、梯度监控
 scripts/              训练与评估 / 结果分析 / 审计与校验
 tests/                数据集、编码器、解码器、loss 与优化器契约单元测试
-docs/                 研究方案、实验总汇总、数据审计、文献与图
+docs/                 研究方案、实验设计与计划、数据审计、文献与图；archive/trajgap/ 为历史归档
 outputs/              训练与评估产物（逐场景 results.json）
 ```
 
@@ -121,7 +137,7 @@ outputs/              训练与评估产物（逐场景 results.json）
 
 ## 当前结果
 
-新的 `Clean / Easy / Hard` direct 结果矩阵尚在迁移和验收阶段。旧 TrajGap-Bench/Mixed 数字仅保留在 [历史归档](docs/archive/trajgap/README.md)，不代表当前正式实验结果。
+`Clean / Easy / Hard` direct 结果矩阵正在按当前实验设计迁移与验收，尚未定稿；完整设计见 [TrajImpute direct 实验设计](docs/superpowers/specs/2026-12-04-trajimpute-official-direct-experiment-design.md)。旧 TrajGap-Bench/Mixed 数字仅保留在 [历史归档](docs/archive/trajgap/README.md)，不代表当前正式实验结果。
 
 ## 方法名称
 
