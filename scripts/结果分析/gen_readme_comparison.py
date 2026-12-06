@@ -55,7 +55,20 @@ PAPER = {
 
 
 def moflow(scene_l, cond_l):
-    p = REPO.parent / "MoFlow" / "results_trajimpute_K20_retrain" / scene_l / f"{cond_l}.json"
+    """MoFlow on SAITS-imputed histories (impute-then-predict), matching paper Table 3.
+
+    Clean has no missing frames, so imputation is identity: fall back to the
+    paper Clean reference via the caller (see Clean handling in main).
+    Source: results_trajimpute_impute/pred_retrain/<scene>/<easy|hard>.json
+    """
+    if cond_l == "clean":
+        # Clean has no missing frames: imputed == direct, reuse the direct clean eval.
+        pc = REPO.parent / "MoFlow" / "results_trajimpute_K20_retrain" / scene_l / "clean.json"
+        if not pc.exists():
+            return "--"
+        mc = json.loads(pc.read_text())["metrics"]
+        return f"{mc['ADE_min'][-1]:.2f}/{mc['FDE_min'][-1]:.2f}"
+    p = REPO.parent / "MoFlow" / "results_trajimpute_impute" / "pred_retrain" / scene_l / f"{cond_l}.json"
     if not p.exists():
         return "--"
     m = json.loads(p.read_text())["metrics"]
