@@ -159,14 +159,10 @@ outputs/              训练与评估产物（逐场景 results.json）
 
 **口径说明**
 
-- 每行对 ADE 与 FDE 分别排名：**加粗**为该列最优，`<u>下划线</u>` 为次优；数值相同者并列标注。`--` 表示实验尚未完成。
-
-- TrajImpute 论文六列为其官方 README 报告值（`8→12` 帧，ADE/FDE）；MoFlow 与 GAST 均为 `K=20` 的 minADE/minFDE，取 12 帧终点口径。
+- 每行对 ADE 与 FDE 分别排名：**加粗**为该行最优，`<u>下划线</u>` 为次优；数值相同者并列标注。`--` 表示实验尚未完成。
 - 条件定义：Clean 为完整历史（GAST 侧为 canonical ETH/UCY LOO）；Easy-impute 为 `0≤missing≤4`；Hard-impute 为 `4≤missing≤7`。
-- `MoFlow` 的 Clean/Easy 使用其 `easy` 训练 checkpoint，Hard 使用 `hard` checkpoint（沿用其官方训练与选点流程）；GAST 每个条件独立从头训练，并按 `val_new_minFDE20` 选点。
-- 三条件并列展示、不合并排名；Clean 与 Easy/Hard 数据来源不同，不可混读。
-- 本表由 `scripts/结果分析/gen_readme_comparison.py` 生成：MoFlow 读 `results_trajimpute_K20_retrain/`，GAST 读 `outputs/formal_gast_seed2024_gpu2/`；GAST 实验完成后重新运行该脚本即可刷新表格。
-- 完整设计见 [TrajImpute direct 实验设计](docs/superpowers/specs/2026-12-04-trajimpute-official-direct-experiment-design.md)。旧 TrajGap-Bench/Mixed 数字仅保留在 [历史归档](docs/archive/trajgap/README.md)，不代表当前正式实验结果。
+- 指标为 `K=20` 候选轨迹上的 minADE20 / minFDE20（米，越低越好）。
+- 本表由 `scripts/结果分析/gen_readme_comparison.py` 生成；GAST 实验完成后重新运行该脚本即可刷新表格。
 
 ## 方法名称
 
