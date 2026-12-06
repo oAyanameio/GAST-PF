@@ -54,6 +54,17 @@ PAPER = {
 }
 
 
+# MoFlow paper Table 1 (ETH-UCY, leave-one-out, minADE20/minFDE20).
+# Source: arXiv:2503.09950v2 Table 1, MoFlow column.
+MOFLOW_PAPER_CLEAN = {
+    "eth": (0.40, 0.57),
+    "hotel": (0.11, 0.17),
+    "univ": (0.23, 0.39),
+    "zara1": (0.15, 0.26),
+    "zara2": (0.12, 0.22),
+}
+
+
 def moflow(scene_l, cond_l):
     """MoFlow on SAITS-imputed histories (impute-then-predict), matching paper Table 3.
 
@@ -62,14 +73,13 @@ def moflow(scene_l, cond_l):
     Source: results_trajimpute_impute/pred_retrain/<scene>/<easy|hard>.json
     """
     if cond_l == "clean":
-        # Clean has no missing frames, so imputation is identity and the
-        # impute-then-predict model is undefined on it. Use the direct-model
-        # Clean evaluation (the only valid Clean measurement for MoFlow).
-        pc = REPO.parent / "MoFlow" / "results_trajimpute_K20_retrain" / scene_l / "clean.json"
-        if not pc.exists():
+        # Clean = no missing frames; use MoFlow's published ETH-UCY (LOO) numbers
+        # from the paper (arXiv:2503.09950v2 Table 1), matching the other
+        # paper-reported baselines in this table.
+        v = MOFLOW_PAPER_CLEAN.get(scene_l)
+        if v is None:
             return "--"
-        mc = json.loads(pc.read_text())["metrics"]
-        return f"{mc['ADE_min'][-1]:.2f}/{mc['FDE_min'][-1]:.2f}"
+        return f"{v[0]:.2f}/{v[1]:.2f}"
     p = REPO.parent / "MoFlow" / "results_trajimpute_impute" / "pred_retrain" / scene_l / f"{cond_l}.json"
     if not p.exists():
         return "--"
