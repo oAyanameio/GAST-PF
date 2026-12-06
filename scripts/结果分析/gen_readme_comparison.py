@@ -62,7 +62,9 @@ def moflow(scene_l, cond_l):
     Source: results_trajimpute_impute/pred_retrain/<scene>/<easy|hard>.json
     """
     if cond_l == "clean":
-        # Clean has no missing frames: imputed == direct, reuse the direct clean eval.
+        # Clean has no missing frames, so imputation is identity and the
+        # impute-then-predict model is undefined on it. Use the direct-model
+        # Clean evaluation (the only valid Clean measurement for MoFlow).
         pc = REPO.parent / "MoFlow" / "results_trajimpute_K20_retrain" / scene_l / "clean.json"
         if not pc.exists():
             return "--"

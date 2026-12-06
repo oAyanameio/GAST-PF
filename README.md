@@ -137,7 +137,7 @@ outputs/              训练与评估产物（逐场景 results.json）
 
 ## 当前结果
 
-下表采用 TrajImpute 论文（NeurIPS 2024 D&B）的对比实验格式，报告 Clean / Easy / Hard 三条件下各方法的 `minADE20/minFDE20`（米，越低越好）。前六列为 TrajImpute 官方论文报告的基线结果；`MoFlow` 为本项目在 SAITS 插补历史上重训的结果（impute-then-predict，`K=20`，12 帧 horizon），与论文 Table 3 口径一致；`GAST (ours)` 为本文方法，`--` 表示对应实验尚未完成，将随训练推进持续更新。
+下表采用 TrajImpute 论文（NeurIPS 2024 D&B）的对比实验格式，报告 Clean / Easy / Hard 三条件下各方法的 `minADE20/minFDE20`（米，越低越好）。前六列为 TrajImpute 官方论文报告的基线结果；`MoFlow` 的 Easy/Hard 为本项目在 SAITS 插补历史上重训的结果（impute-then-predict，与论文 Table 3 口径一致），Clean 因无缺失帧、插补等价而取 direct 模型评估；`GAST (ours)` 为本文方法，`--` 表示对应实验尚未完成，将随训练推进持续更新。
 
 | 场景 | 条件 | GraphTern | LBEBM-ET | SGCN-ET | EQmotion | TUTR | GPGraph | MoFlow | GAST (ours) |
 |---|---|---|---|---|---|---|---|---|---|
