@@ -72,6 +72,43 @@ def gast(scene, cond_l):
 
 
 METHODS = list(PAPER) + ["MoFlow", "GAST (ours)"]
+
+
+def parse_cell(cell):
+    """'0.42/0.58' -> (0.42, 0.58); '--' -> None."""
+    if not cell or cell == "--":
+        return None
+    a, f = cell.split("/")
+    return float(a), float(f)
+
+
+def rank_format(pairs):
+    """Rank each row by ADE and FDE separately: best -> bold, second -> underline."""
+    parsed = [(name, parse_cell(cell)) for name, cell in pairs]
+    ades = sorted({v[0] for _, v in parsed if v})
+    fdes = sorted({v[1] for _, v in parsed if v})
+    best_a = ades[0] if ades else None
+    second_a = ades[1] if len(ades) > 1 else None
+    best_f = fdes[0] if fdes else None
+    second_f = fdes[1] if len(fdes) > 1 else None
+    out = []
+    for _, v in parsed:
+        if v is None:
+            out.append("--")
+            continue
+        a, f = v
+        astr = f"{a:.2f}"
+        if a == best_a:
+            astr = f"**{astr}**"
+        elif a == second_a:
+            astr = f"<u>{astr}</u>"
+        fstr = f"{f:.2f}"
+        if f == best_f:
+            fstr = f"**{fstr}**"
+        elif f == second_f:
+            fstr = f"<u>{fstr}</u>"
+        out.append(f"{astr}/{fstr}")
+    return out
 HEAD = "| 场景 | 条件 | " + " | ".join(METHODS) + " |"
 SEP = "|---|---|" + "|".join(["---"] * len(METHODS)) + "|"
 
@@ -80,14 +117,15 @@ def main():
     for scene, scene_l, scene_g in SCENES:
         for cond_label, cond_l in CONDS:
             ci = CONDS.index((cond_label, cond_l))
-            cells = []
+            cells_raw = []
             for meth in METHODS:
                 if meth in PAPER:
-                    cells.append(PAPER[meth][scene][ci])
+                    cells_raw.append((meth, PAPER[meth][scene][ci]))
                 elif meth == "MoFlow":
-                    cells.append(moflow(scene_l, cond_l))
+                    cells_raw.append((meth, moflow(scene_l, cond_l)))
                 else:
-                    cells.append(gast(scene_g, cond_l))
+                    cells_raw.append((meth, gast(scene_g, cond_l)))
+            cells = rank_format(cells_raw)
             lines.append(f"| {scene} | {cond_label} | " + " | ".join(cells) + " |")
     print("\n".join(lines))
 
