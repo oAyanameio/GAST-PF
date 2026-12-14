@@ -194,3 +194,7 @@ work/
 
 # 一次性术语补丁脚本（跑完即弃，不入库）
 scripts/patch_*_terminology.py
+
+# IDE 配置与一次性结果提取脚本
+.idea/
+work_extract_results.py
