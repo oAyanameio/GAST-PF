@@ -7,7 +7,7 @@ import torch.nn.functional as F
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.model.layers.goal_guided_decoder import GoalGuidedDecoder
-from src.model.trajectory_loss import metric_aligned_coverage_loss
+from src.model.trajectory_loss import trajectory_regression_loss
 
 
 def _goal_batch():
@@ -83,7 +83,7 @@ def test_metric_aligned_loss_backpropagates_through_trajectory_but_not_scale_or_
         "target": torch.randn(2, 3, 3, 2),
         "target_mask": torch.ones(2, 3, 3, dtype=torch.bool),
     }
-    loss, _ = metric_aligned_coverage_loss(
+    loss, _ = trajectory_regression_loss(
         {
             "y_hat": output["trajectories"],
             "new_y_hat": None,
@@ -111,7 +111,7 @@ def test_metric_aligned_loss_uses_ade_for_mode_assignment():
         "target": target,
         "target_mask": torch.ones(1, 1, 4, dtype=torch.bool),
     }
-    loss, logs = metric_aligned_coverage_loss(
+    loss, logs = trajectory_regression_loss(
         {
             "y_hat": prediction,
             "new_y_hat": None,
@@ -145,7 +145,7 @@ def test_metric_aligned_loss_ignores_probability_and_scale_outputs():
         "new_y_hat": None,
         "y_hat_others": torch.zeros(2, 0, 4, 2),
     }
-    first, _ = metric_aligned_coverage_loss(
+    first, _ = trajectory_regression_loss(
         {
             **base,
             "pi": torch.randn(2, 3),
@@ -153,7 +153,7 @@ def test_metric_aligned_loss_ignores_probability_and_scale_outputs():
         },
         data,
     )
-    second, _ = metric_aligned_coverage_loss(
+    second, _ = trajectory_regression_loss(
         {
             **base,
             "pi": torch.randn(2, 3) * 100.0,
@@ -171,7 +171,7 @@ def test_metric_aligned_loss_trains_neighbor_auxiliary_prediction_and_handles_em
         "target": torch.randn(2, 2, 4, 2),
         "target_mask": torch.ones(2, 2, 4, dtype=torch.bool),
     }
-    loss, logs = metric_aligned_coverage_loss(
+    loss, logs = trajectory_regression_loss(
         {
             "y_hat": prediction,
             "new_y_hat": None,
@@ -187,7 +187,7 @@ def test_metric_aligned_loss_trains_neighbor_auxiliary_prediction_and_handles_em
     assert torch.isfinite(others.grad).all()
     assert logs["others_reg_loss"].item() > 0
 
-    empty_loss, empty_logs = metric_aligned_coverage_loss(
+    empty_loss, empty_logs = trajectory_regression_loss(
         {
             "y_hat": prediction.detach(),
             "new_y_hat": None,

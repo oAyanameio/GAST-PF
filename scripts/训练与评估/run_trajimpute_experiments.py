@@ -51,7 +51,7 @@ _LEGACY_VARIANT_ALIASES = {
     "GAST-content-only-readout": "GAST-content-only-history-aggregation",
 }
 
-# Each ablation changes one structural switch; the full GAST remains the default.
+# Encoder ablations change one switch; the GAST decoder stays fully enabled.
 _GAST_BASE = {
     "encoder_depth": 4,
     "interaction_operator": "max",
@@ -73,8 +73,6 @@ VARIANTS = {
     "GAST-content-only-history-aggregation": {
         **_GAST_BASE, "use_observation_prior_strength_history_aggregation": False
     },
-    "GAST-no-goal-guidance": {**_GAST_BASE, "use_goal_guidance": False},
-    "GAST-no-anchoring": {**_GAST_BASE, "use_last_valid_anchor": False},
 }
 
 PROTOCOLS = {

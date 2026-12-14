@@ -151,8 +151,6 @@ def test_training_and_evaluation_expose_matching_structural_ablations():
         "GAST-no-source-filter",
         "GAST-no-state-strength-modulation",
         "GAST-content-only-history-aggregation",
-        "GAST-no-goal-guidance",
-        "GAST-no-anchoring",
     }
     assert train_variants.keys() == eval_variants.keys()
     assert train_variants["GAST"] == eval_variants["GAST"]
@@ -178,11 +176,6 @@ def test_training_and_evaluation_expose_matching_structural_ablations():
         ]
         is False
     )
-
-    assert train_variants["GAST-no-goal-guidance"]["use_goal_guidance"] is False
-    assert train_variants["GAST-no-anchoring"]["use_last_valid_anchor"] is False
-    assert train_variants["GAST-no-anchoring"]["use_goal_guidance"] is True
-
 
 def test_gast_yaml_uses_full_method_by_default():
     import yaml

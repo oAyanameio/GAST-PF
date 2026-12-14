@@ -75,21 +75,6 @@ VARIANTS = {
         "use_goal_guidance": True,
         "use_last_valid_anchor": True,
     },
-    "GAST-no-goal-guidance": {
-        "encoder_depth": 4, "interaction_operator": "max",
-        "others_loss_weight": 0.1,
-        "use_interaction_bias": True, "use_source_filter": True,
-        "use_observation_prior_strength_modulation": True, "use_observation_prior_strength_history_aggregation": True,
-        "use_goal_guidance": False,
-        "use_last_valid_anchor": True,
-    },
-    "GAST-no-anchoring": {
-        "encoder_depth": 4, "interaction_operator": "max",
-        "others_loss_weight": 0.1,
-        "use_interaction_bias": True, "use_source_filter": True,
-        "use_observation_prior_strength_modulation": True, "use_observation_prior_strength_history_aggregation": True,
-        "use_goal_guidance": True, "use_last_valid_anchor": False,
-    },
 }
 def get_git_revision():
     try:
