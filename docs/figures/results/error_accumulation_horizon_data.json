@@ -1,0 +1,244 @@
+{
+  "definition": {
+    "metric": "prefix minADE@h",
+    "formula": "min_k mean_{j=1..h} ||prediction[k,j] - target[j]||_2",
+    "interpretation": "prefix best-of-20 average displacement error; not a cumulative sum",
+    "aggregation": "ordinary arithmetic mean of the five scene-level curves",
+    "gast": "best-of-20 candidate prefix ADE",
+    "baseline": "MoFlow direct retrain, K=20, same Easy/Hard test artifacts",
+    "comparison_caveat": "MoFlow uses its own mask-aware feature construction and normalization; this is a reference model comparison, not a controlled architecture ablation",
+    "horizon_steps": [
+      3,
+      6,
+      9,
+      12
+    ],
+    "dt_seconds": 0.4
+  },
+  "conditions": {
+    "Easy": {
+      "scenes": {
+        "ETH": {
+          "n_samples": 905,
+          "checkpoint": "/home/lbh/GAST-PF/outputs/formal_gast_seed2024_gpu2/easy/GAST_ETH_easy_seed2024_uni/train/checkpoints/epoch=21.ckpt",
+          "moflow_result": "/home/lbh/MoFlow/results_trajimpute_K20_retrain/eth/easy.json",
+          "gast": [
+            0.14672882474331153,
+            0.23551685179208112,
+            0.3368550089223938,
+            0.45615799688420244
+          ],
+          "moflow": [
+            0.2224161,
+            0.3389787,
+            0.4367593,
+            0.5462663
+          ]
+        },
+        "HOTEL": {
+          "n_samples": 5265,
+          "checkpoint": "/home/lbh/GAST-PF/outputs/formal_gast_seed2024_gpu2/easy/GAST_HOTEL_easy_seed2024_uni/train/checkpoints/epoch=35.ckpt",
+          "moflow_result": "/home/lbh/MoFlow/results_trajimpute_K20_retrain/hotel/easy.json",
+          "gast": [
+            0.05676515123847578,
+            0.08300505283216575,
+            0.11140835907054643,
+            0.1413479282891737
+          ],
+          "moflow": [
+            0.0715166,
+            0.1023015,
+            0.1356194,
+            0.1725036
+          ]
+        },
+        "UNIV": {
+          "n_samples": 121670,
+          "checkpoint": "/home/lbh/GAST-PF/outputs/formal_gast_seed2024_gpu2/easy/GAST_UNIV_easy_seed2024_uni/train/checkpoints/epoch=42.ckpt",
+          "moflow_result": "/home/lbh/MoFlow/results_trajimpute_K20_retrain/univ/easy.json",
+          "gast": [
+            0.06462203255839276,
+            0.1153860649809834,
+            0.17781225908438947,
+            0.25013970404103575
+          ],
+          "moflow": [
+            0.0684732,
+            0.1239864,
+            0.1886402,
+            0.2627015
+          ]
+        },
+        "ZARA1": {
+          "n_samples": 11265,
+          "checkpoint": "/home/lbh/GAST-PF/outputs/formal_gast_seed2024_gpu2/easy/GAST_ZARA1_easy_seed2024_uni/train/checkpoints/epoch=48.ckpt",
+          "moflow_result": "/home/lbh/MoFlow/results_trajimpute_K20_retrain/zara1/easy.json",
+          "gast": [
+            0.050306289839327646,
+            0.09335878989605512,
+            0.14484956970416038,
+            0.2019585039158659
+          ],
+          "moflow": [
+            0.0500054,
+            0.0925108,
+            0.140425,
+            0.1941436
+          ]
+        },
+        "ZARA2": {
+          "n_samples": 29165,
+          "checkpoint": "/home/lbh/GAST-PF/outputs/formal_gast_seed2024_gpu2/easy/GAST_ZARA2_easy_seed2024_uni/train/checkpoints/epoch=41.ckpt",
+          "moflow_result": "/home/lbh/MoFlow/results_trajimpute_K20_retrain/zara2/easy.json",
+          "gast": [
+            0.036857478450260085,
+            0.06733784862002964,
+            0.1051597722629767,
+            0.149170829414573
+          ],
+          "moflow": [
+            0.0376156,
+            0.0689372,
+            0.1061484,
+            0.148683
+          ]
+        }
+      },
+      "scene_order": [
+        "ETH",
+        "HOTEL",
+        "UNIV",
+        "ZARA1",
+        "ZARA2"
+      ],
+      "scene_count": 5,
+      "complete_five_scenes": true,
+      "scene_arithmetic_mean": {
+        "gast": [
+          0.07105595536595358,
+          0.11892092162426302,
+          0.17521699380889336,
+          0.2397549925089702
+        ],
+        "moflow": [
+          0.09000538,
+          0.14534292,
+          0.20151846,
+          0.26485960000000003
+        ]
+      }
+    },
+    "Hard": {
+      "scenes": {
+        "ETH": {
+          "n_samples": 724,
+          "checkpoint": "/home/lbh/GAST-PF/outputs/formal_gast_seed2024_gpu2/hard/GAST_ETH_hard_seed2024_uni/train/checkpoints/epoch=46.ckpt",
+          "moflow_result": "/home/lbh/MoFlow/results_trajimpute_K20_retrain/eth/hard.json",
+          "gast": [
+            0.36279354131978664,
+            0.47914001988234173,
+            0.5865506891229381,
+            0.7007923481255276
+          ],
+          "moflow": [
+            0.4943794,
+            0.6432308,
+            0.770075,
+            0.8993207
+          ]
+        },
+        "HOTEL": {
+          "n_samples": 4212,
+          "checkpoint": "/home/lbh/GAST-PF/outputs/formal_gast_seed2024_gpu2/hard/GAST_HOTEL_hard_seed2024_uni/train/checkpoints/epoch=41.ckpt",
+          "moflow_result": "/home/lbh/MoFlow/results_trajimpute_K20_retrain/hotel/hard.json",
+          "gast": [
+            0.21161162036009276,
+            0.273561542678482,
+            0.3338729428693012,
+            0.3940924242616906
+          ],
+          "moflow": [
+            0.2291965,
+            0.2945403,
+            0.3602964,
+            0.4288956
+          ]
+        },
+        "UNIV": {
+          "n_samples": 97336,
+          "checkpoint": "/home/lbh/GAST-PF/outputs/formal_gast_seed2024_gpu2/hard/GAST_UNIV_hard_seed2024_uni/train/checkpoints/epoch=79.ckpt",
+          "moflow_result": "/home/lbh/MoFlow/results_trajimpute_K20_retrain/univ/hard.json",
+          "gast": [
+            0.18640705565716056,
+            0.2638435945235025,
+            0.34821582794971034,
+            0.43900288493887973
+          ],
+          "moflow": [
+            0.2003299,
+            0.2816346,
+            0.3690282,
+            0.4633107
+          ]
+        },
+        "ZARA1": {
+          "n_samples": 9012,
+          "checkpoint": "/home/lbh/GAST-PF/outputs/formal_gast_seed2024_gpu2/hard/GAST_ZARA1_hard_seed2024_uni/train/checkpoints/epoch=57.ckpt",
+          "moflow_result": "/home/lbh/MoFlow/results_trajimpute_K20_retrain/zara1/hard.json",
+          "gast": [
+            0.14516720074676726,
+            0.20348040035313397,
+            0.2669970218409051,
+            0.3358415649728759
+          ],
+          "moflow": [
+            0.1450797,
+            0.2017225,
+            0.26346,
+            0.33019
+          ]
+        },
+        "ZARA2": {
+          "n_samples": 23332,
+          "checkpoint": "/home/lbh/GAST-PF/outputs/formal_gast_seed2024_gpu2/hard/GAST_ZARA2_hard_seed2024_uni/train/checkpoints/epoch=43.ckpt",
+          "moflow_result": "/home/lbh/MoFlow/results_trajimpute_K20_retrain/zara2/hard.json",
+          "gast": [
+            0.10482588659791292,
+            0.1484227848541897,
+            0.1972825694547817,
+            0.2512257807317909
+          ],
+          "moflow": [
+            0.1087598,
+            0.1527851,
+            0.2012469,
+            0.2553007
+          ]
+        }
+      },
+      "scene_order": [
+        "ETH",
+        "HOTEL",
+        "UNIV",
+        "ZARA1",
+        "ZARA2"
+      ],
+      "scene_count": 5,
+      "complete_five_scenes": true,
+      "scene_arithmetic_mean": {
+        "gast": [
+          0.20216106093634406,
+          0.27368966845833,
+          0.34658381024752727,
+          0.424191000606153
+        ],
+        "moflow": [
+          0.23554906,
+          0.31478266,
+          0.39282130000000004,
+          0.47540354
+        ]
+      }
+    }
+  }
+}
