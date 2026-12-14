@@ -20,27 +20,27 @@ from .mamba.mamba_block import create_mamba_block
 
 
 def build_observation_prior(
-    valid_mask: torch.Tensor,
-    tau: torch.Tensor | float,
-    key_padding: torch.Tensor | None = None,
+    valid_mask: torch.Tensor,  # [B,N,T] 历史观测掩码，True 表示存在真实观测。
+    tau: torch.Tensor | float,  # 先验强度随缺失间隔衰减的正系数。
+    key_padding: torch.Tensor | None = None,  # [B,N] padding actor 掩码，True 表示无效补齐位置。
 ):
     """Construct observation eligibility, interval, and prior-strength tensors.
 
     The interval counts steps since the latest valid observation. Before the
     first valid observation, it counts from the window start using ``t + 1``.
     """
-    observed = valid_mask.bool()
+    observed = valid_mask.bool()  # 转为布尔型的观测有效标记。
     if key_padding is not None:
         observed = observed & ~key_padding.bool().unsqueeze(-1)
-    steps = torch.arange(
+    steps = torch.arange(  # 构造时间索引，后续沿最后一维寻找最近有效观测。
         observed.shape[-1], device=observed.device, dtype=torch.long
     ).view(*([1] * (observed.ndim - 1)), -1)
-    last_observed = torch.where(observed, steps, -1).cummax(dim=-1).values
-    observation_interval_steps = torch.where(
+    last_observed = torch.where(observed, steps, -1).cummax(dim=-1).values  # 各时刻之前最近的有效观测帧号。
+    observation_interval_steps = torch.where(  # 当前帧距最近有效帧的步数；首个有效帧之前从窗口起点计数。
         last_observed >= 0, steps - last_observed, steps + 1
     )
-    tau_tensor = torch.as_tensor(tau, dtype=torch.float32, device=observed.device)
-    observation_prior_strength = torch.where(
+    tau_tensor = torch.as_tensor(tau, dtype=torch.float32, device=observed.device)  # 与观测张量设备一致的衰减系数。
+    observation_prior_strength = torch.where(  # 有效观测强度为 1，缺失处按 exp(-tau*间隔) 衰减。
         observed,
         torch.ones_like(observation_interval_steps, dtype=torch.float32),
         torch.exp(-tau_tensor * observation_interval_steps.float()),
@@ -57,17 +57,18 @@ def build_observation_prior(
 
 
 def build_framewise_interaction_features(
-    positions: torch.Tensor, valid_mask: torch.Tensor
+    positions: torch.Tensor,  # [B,N,T,2] 行人历史坐标。
+    valid_mask: torch.Tensor,  # [B,N,T] 有效观测掩码。
 ):
     """Return pairwise actor interaction features [B,T,N,N,7]."""
-    batch_size, actors, steps, _ = positions.shape
-    observed = valid_mask.bool()
+    batch_size, actors, steps, _ = positions.shape  # B：批次；N：行人；T：帧数；末维为二维坐标。
+    observed = valid_mask.bool()  # 布尔观测标记。
     positions = torch.where(
         observed.unsqueeze(-1), positions, torch.zeros_like(positions)
     )
-    time = torch.arange(steps, device=positions.device).view(1, 1, steps)
-    candidates = torch.where(observed, time, -1)
-    previous = torch.cat(
+    time = torch.arange(steps, device=positions.device).view(1, 1, steps)  # 每帧的时间下标。
+    candidates = torch.where(observed, time, -1)  # 有观测处保留帧号，缺失处设为 -1。
+    previous = torch.cat(  # 将“此前最近有效帧”序列右移一位，保证速度不使用当前帧自身。
         [
             torch.full_like(candidates[..., :1], -1),
             candidates[..., :-1].cummax(dim=-1).values,
@@ -75,26 +76,26 @@ def build_framewise_interaction_features(
         dim=-1,
     )
     safe_previous = previous.clamp(min=0)
-    previous_position = positions.gather(
+    previous_position = positions.gather(  # 取每个 actor 在当前帧之前最近有效观测的位置。
         2, safe_previous.unsqueeze(-1).expand(batch_size, actors, steps, 2)
     )
     gap = (time - safe_previous).clamp(min=1).to(positions.dtype)
-    velocity = (positions - previous_position) / gap.unsqueeze(-1)
-    has_previous = (previous >= 0) & observed
-    velocity = velocity * has_previous.unsqueeze(-1).to(positions.dtype)
+    velocity = (positions - previous_position) / gap.unsqueeze(-1)  # 跨缺口位移按实际帧间隔归一化。
+    has_previous = (previous >= 0) & observed  # 只有当前有效且存在前序观测时，速度才有效。
+    velocity = velocity * has_previous.unsqueeze(-1).to(positions.dtype)  # 无效帧或首个观测帧速度清零。
 
     position_t = positions.permute(0, 2, 1, 3)
     velocity_t = velocity.permute(0, 2, 1, 3)
     query_position = position_t.unsqueeze(-2)
     source_position = position_t.unsqueeze(-3)
-    relative_position = source_position - query_position
-    distance = torch.linalg.vector_norm(relative_position, dim=-1, keepdim=True)
-    relative_velocity = velocity_t.unsqueeze(-3) - velocity_t.unsqueeze(-2)
-    heading = torch.atan2(velocity_t[..., 1], velocity_t[..., 0])
-    heading_difference = heading.unsqueeze(-1) - heading.unsqueeze(-2)
-    pair_valid = observed.permute(0, 2, 1)
+    relative_position = source_position - query_position  # 每个 query actor 到 source actor 的相对位移。
+    distance = torch.linalg.vector_norm(relative_position, dim=-1, keepdim=True)  # 行人间距离标量。
+    relative_velocity = velocity_t.unsqueeze(-3) - velocity_t.unsqueeze(-2)  # 行人对的相对速度。
+    heading = torch.atan2(velocity_t[..., 1], velocity_t[..., 0])  # 由速度向量得到朝向角。
+    heading_difference = heading.unsqueeze(-1) - heading.unsqueeze(-2)  # 行人对的朝向差。
+    pair_valid = observed.permute(0, 2, 1)  # 转为 [B,T,N]，用于构造有效 actor 对掩码。
     pair_valid = pair_valid.unsqueeze(-1) & pair_valid.unsqueeze(-2)
-    features = torch.cat(
+    features = torch.cat(  # 拼成 7 维关系特征：相对位置(2)、log 距离(1)、相对速度(2)、朝向差 cos/sin(2)。
         [
             relative_position,
             torch.log1p(distance),
@@ -104,32 +105,32 @@ def build_framewise_interaction_features(
         ],
         dim=-1,
     )
-    features = features * pair_valid.unsqueeze(-1).to(features.dtype)
+    features = features * pair_valid.unsqueeze(-1).to(features.dtype)  # 无效 query/source actor 对的关系特征清零。
     return features
 
 
 def aggregate_history_by_observation_prior_strength(
-    hidden: torch.Tensor,
-    observation_prior_strength: torch.Tensor,
-    content_scores: torch.Tensor,
-    beta: torch.Tensor | float = 1.0,
-    eps: float = 1e-8,
-    use_observation_prior_strength_weighting: bool = True,
+    hidden: torch.Tensor,  # [B,N,T,C] 每帧时序隐藏状态。
+    observation_prior_strength: torch.Tensor,  # [B,N,T] 每帧观测先验强度。
+    content_scores: torch.Tensor,  # [B,N,T,1] 内容相关性打分。
+    beta: torch.Tensor | float = 1.0,  # 先验强度在聚合 logits 中的权重。
+    eps: float = 1e-8,  # 对数计算中强度的最小截断值，防止 log(0)。
+    use_observation_prior_strength_weighting: bool = True,  # 是否把先验强度并入历史注意力权重。
 ):
     """Aggregate temporal states using content scores and observation-prior strength."""
-    logits = content_scores.squeeze(-1)
+    logits = content_scores.squeeze(-1)  # 去掉末尾单维，得到每个历史时刻的内容分数。
     if use_observation_prior_strength_weighting:
         logits = logits + torch.as_tensor(
             beta, dtype=hidden.dtype, device=hidden.device
         ) * torch.log(observation_prior_strength.to(hidden.dtype).clamp_min(eps))
-    weights = torch.softmax(logits, dim=-1)
-    weighted_history = torch.sum(weights.unsqueeze(-1) * hidden, dim=-2)
+    weights = torch.softmax(logits, dim=-1)  # 在历史时间维归一化，得到聚合权重。
+    weighted_history = torch.sum(weights.unsqueeze(-1) * hidden, dim=-2)  # 按权重求和得到历史摘要。
     if not use_observation_prior_strength_weighting:
-        return weighted_history, weights
+        return weighted_history, weights  # 关闭先验加权时只返回内容注意力汇总及其权重。
     terminal_observation_prior_strength = (
         observation_prior_strength[..., -1].unsqueeze(-1).to(hidden.dtype)
     )
-    output = (
+    output = (  # 末帧先验强时偏向末帧状态，末帧缺失时更多依赖加权历史摘要。
         terminal_observation_prior_strength * hidden[..., -1, :]
         + (1.0 - terminal_observation_prior_strength) * weighted_history
     )
@@ -151,48 +152,48 @@ class SpatialInteractionAwareModule(nn.Module):
 
     def __init__(
         self,
-        input_dim: int,
-        model_dim: int,
-        num_heads: int,
-        operator: str = "max",
-        p_dropout: float = 0.2,
-        use_interaction_bias: bool = True,
-        use_source_filter: bool = True,
+        input_dim: int,  # 每帧输入特征维度。
+        model_dim: int,  # 空间交互输出的嵌入维度。
+        num_heads: int,  # 多头注意力头数。
+        operator: str = "max",  # GCT 对 actor 维的池化方式。
+        p_dropout: float = 0.2,  # embedding/attention/FFN 的 dropout 比例。
+        use_interaction_bias: bool = True,  # 是否启用基于相对运动的注意力偏置。
+        use_source_filter: bool = True,  # 是否仅允许有效观测 actor 作为消息源。
     ):
         super().__init__()
         if operator not in {"mean", "sum", "max"}:
             raise ValueError(f"unsupported interaction operator={operator!r}")
-        self.operator = operator
-        self.use_interaction_bias = bool(use_interaction_bias)
-        self.use_source_filter = bool(use_source_filter)
-        self.patch_embed = nn.Sequential(
+        self.operator = operator  # 保存 GCT 池化算子名称。
+        self.use_interaction_bias = bool(use_interaction_bias)  # 保存交互偏置开关。
+        self.use_source_filter = bool(use_source_filter)  # 保存消息源筛选开关。
+        self.patch_embed = nn.Sequential(  # 将每帧运动特征投影到 model_dim。
             nn.Linear(input_dim, model_dim, bias=False),
             nn.LayerNorm(model_dim),
             nn.LeakyReLU(),
             nn.Dropout(p_dropout),
         )
-        self.attn_layer = nn.MultiheadAttention(
+        self.attn_layer = nn.MultiheadAttention(  # 在同一帧 actor 与 GCT token 间做多头注意力。
             embed_dim=model_dim,
             num_heads=num_heads,
             dropout=p_dropout,
             batch_first=True,
         )
-        self.norm1 = nn.LayerNorm(model_dim)
-        self.norm2 = nn.LayerNorm(model_dim)
-        self.norm3 = nn.LayerNorm(model_dim)
-        self.ffn = nn.Sequential(
+        self.norm1 = nn.LayerNorm(model_dim)  # 注意力输入的预归一化。
+        self.norm2 = nn.LayerNorm(model_dim)  # FFN 输入归一化。
+        self.norm3 = nn.LayerNorm(model_dim)  # 空间交互模块最终输出归一化。
+        self.ffn = nn.Sequential(  # 注意力之后的逐 token 前馈网络。
             nn.Linear(model_dim, model_dim, bias=False),
             nn.LeakyReLU(),
             nn.Linear(model_dim, model_dim, bias=False),
             nn.Dropout(p_dropout),
         )
-        self.mask_embed = nn.Sequential(
+        self.mask_embed = nn.Sequential(  # 将 actor 的观测资格模式编码成 GCT 的输入特征。
             nn.Linear(model_dim, model_dim, bias=False),
             nn.LayerNorm(model_dim),
             nn.LeakyReLU(),
             nn.Dropout(p_dropout),
         )
-        self.interaction_bias = (
+        self.interaction_bias = (  # 把 7 维 actor 对关系特征映射为每个 attention head 的 bias。
             nn.Sequential(
                 nn.Linear(7, max(model_dim // 4, 16)),
                 nn.GELU(),
@@ -220,13 +221,15 @@ class SpatialInteractionAwareModule(nn.Module):
             nn.init.constant_(m.weight, 1.0)
 
     def _gap_context_token(
-        self, mask_bt_n: torch.Tensor, key_padding_bt: torch.Tensor
+        self,
+        mask_bt_n: torch.Tensor,  # [B*T,N] 当前各 actor 的观测资格。
+        key_padding_bt: torch.Tensor,  # [B*T,N] True 表示 padding actor。
     ) -> torch.Tensor:
         """Pool valid-actor observation masks into one gap context token."""
-        keep = (~key_padding_bt).float().unsqueeze(-1)  # [B*T,N,1]
+        keep = (~key_padding_bt).float().unsqueeze(-1)  # [B*T,N,1]，1 表示非 padding actor。
         mask_bt_n = mask_bt_n.float() * keep.squeeze(-1)  # padding 行置 0
-        c = self.mask_embed[0].in_features
-        mask_c = mask_bt_n.unsqueeze(-1).expand(-1, -1, c)  # [B*T,N,C]
+        c = self.mask_embed[0].in_features  # 缺失状态嵌入的通道维度 C。
+        mask_c = mask_bt_n.unsqueeze(-1).expand(-1, -1, c)  # 将每个 actor 的有效标记扩成 C 维输入。
         mask_emb = self.mask_embed(mask_c) * keep  # [B*T,N,C]
         if self.operator == "mean":
             denom = keep.sum(dim=1, keepdim=True).clamp(min=1.0)
@@ -240,18 +243,18 @@ class SpatialInteractionAwareModule(nn.Module):
 
     def forward(
         self,
-        x: torch.Tensor,
-        mask: torch.Tensor,
-        key_padding: torch.Tensor,
-        positions: torch.Tensor,
-        source_eligibility: torch.Tensor,
+        x: torch.Tensor,  # [B,T,N,C_in] 每帧每个 actor 的运动特征。
+        mask: torch.Tensor,  # [B,T,N] 有效观测标记，1 表示有效。
+        key_padding: torch.Tensor,  # [B,N] True 表示该 actor 是 batch padding。
+        positions: torch.Tensor,  # [B,N,T,2] 坐标，用于构造相对运动关系。
+        source_eligibility: torch.Tensor,  # [B,N,T] 观测资格，用于消息源筛选与关系特征。
     ) -> torch.Tensor:
         """x [B,T,N,C_in]，mask [B,T,N]（有效=1），key_padding [B,N]（True=padding）。
 
         返回 [B,T,N,C]。
         """
-        B, T, N, _ = x.shape
-        h = self.patch_embed(x)  # [B,T,N,C]
+        B, T, N, _ = x.shape  # 批次大小、历史帧数、actor 数和输入特征维度。
+        h = self.patch_embed(x)  # 将输入特征投影至模型维度，形状 [B,T,N,C]。
 
         # GCT：padding actor 不参与池化
         mask_bt_n = mask.reshape(B * T, N)
@@ -260,12 +263,12 @@ class SpatialInteractionAwareModule(nn.Module):
 
         tokens = torch.cat([gct, h.reshape(B * T, N, -1)], dim=1)  # [B*T, N+1, C]
 
-        qkv = self.norm1(tokens)
+        qkv = self.norm1(tokens)  # 归一化 actor 与 GCT token，作为注意力的 query/key/value。
         if self.use_interaction_bias:
             interactions = build_framewise_interaction_features(
                 positions, source_eligibility.bool()
             )
-            interaction_bias = self.interaction_bias(interactions).permute(
+            interaction_bias = self.interaction_bias(interactions).permute(  # 将关系特征映射为每个注意力头的偏置。
                 0, 1, 4, 2, 3
             )
             interaction_bias = interaction_bias.reshape(
@@ -276,12 +279,12 @@ class SpatialInteractionAwareModule(nn.Module):
             interaction_bias = qkv.new_zeros(
                 B * T * self.attn_layer.num_heads, N, N
             )
-        actor_sources = (
+        actor_sources = (  # 确定每帧哪些 actor 可作为注意力消息源。
             source_eligibility.bool().permute(0, 2, 1)
             if self.use_source_filter
             else torch.ones(B, T, N, dtype=torch.bool, device=x.device)
         )
-        source_allowed = torch.cat(
+        source_allowed = torch.cat(  # GCT 永远允许作为消息源，actor 来源按资格和 padding 筛选。
             [
                 torch.ones(B, T, 1, dtype=torch.bool, device=x.device),
                 actor_sources & ~key_padding.unsqueeze(1),
@@ -300,7 +303,7 @@ class SpatialInteractionAwareModule(nn.Module):
         attn_mask = attn_mask.masked_fill(
             ~source_allowed[:, None, None, :], float("-inf")
         )
-        attn_out, _ = self.attn_layer(
+        attn_out, _ = self.attn_layer(  # 执行多头自注意力；无需返回注意力权重矩阵。
             qkv,
             qkv,
             qkv,
@@ -310,8 +313,8 @@ class SpatialInteractionAwareModule(nn.Module):
             need_weights=False,
         )
         x_attn = attn_out
-        x_attn = self.ffn(self.norm2(x_attn)) + x_attn
-        y = self.norm3(x_attn)[:, 1:, :].reshape(B, T, N, -1)
+        x_attn = self.ffn(self.norm2(x_attn)) + x_attn  # 前馈网络残差更新。
+        y = self.norm3(x_attn)[:, 1:, :].reshape(B, T, N, -1)  # 去掉 GCT，只保留 actor 输出并还原形状。
         return y
 
 
@@ -320,27 +323,27 @@ class ObservationPriorStrengthMamba(nn.Module):
 
     def __init__(
         self,
-        model_dim: int,
-        depth: int = 4,
-        p_dropout: float = 0.2,
-        drop_path: float = 0.2,
-        use_observation_prior_strength_modulation: bool = True,
+        model_dim: int,  # Mamba 输入/隐藏维度。
+        depth: int = 4,  # 堆叠的 Mamba block 数量。
+        p_dropout: float = 0.2,  # 输入 MLP 的 dropout 比例。
+        drop_path: float = 0.2,  # Mamba block 随机深度比例。
+        use_observation_prior_strength_modulation: bool = True,  # 是否按先验强度缩放时序输入。
     ):
         super().__init__()
         self.use_observation_prior_strength_modulation = bool(
             use_observation_prior_strength_modulation
-        )
-        self.mlp = nn.Sequential(
+        )  # 保存 Mamba 输入调制开关。
+        self.mlp = nn.Sequential(  # 将交互特征变换到 Mamba 使用的表示空间。
             nn.Linear(model_dim, model_dim),
             nn.LayerNorm(model_dim),
             nn.LeakyReLU(),
             nn.Dropout(p_dropout),
         )
-        self.mamba_blocks = self._stack(model_dim, depth, drop_path, 0)
-        self.mamba_norm = RMSNorm(model_dim, eps=1e-5)
+        self.mamba_blocks = self._stack(model_dim, depth, drop_path, 0)  # 按层号创建 Mamba block 列表。
+        self.mamba_norm = RMSNorm(model_dim, eps=1e-5)  # block 堆叠后的 RMSNorm。
 
     @staticmethod
-    def _stack(model_dim, depth, drop_path, offset):
+    def _stack(model_dim, depth, drop_path, offset):  # model_dim：通道数；depth：层数；drop_path：随机深度；offset：层号起点。
         return nn.ModuleList(
             [
                 create_mamba_block(
@@ -352,10 +355,10 @@ class ObservationPriorStrengthMamba(nn.Module):
             ]
         )
 
-    def _run(self, x):
-        residual = None
-        for blk in self.mamba_blocks:
-            x, residual = blk(x, residual)
+    def _run(self, x):  # x：[B*N,T,C] 的单方向时序输入。
+        residual = None  # 初始没有前一层残差流。
+        for blk in self.mamba_blocks:  # 依次通过每个 Mamba 残差块。
+            x, residual = blk(x, residual)  # 更新时序表示及残差流。
         return rms_norm_fn(
             x,
             self.mamba_norm.weight,
@@ -372,32 +375,32 @@ class ObservationPriorStrengthMamba(nn.Module):
         observation_prior_strength: torch.Tensor,
     ):
         """Return forward-only temporal states with shape ``[B,N,T,C]``."""
-        B, T, N, C = x_b_t_n_c.shape
-        x_forw = self.mlp(x_b_t_n_c).permute(0, 2, 1, 3).reshape(B * N, T, C)
+        B, T, N, C = x_b_t_n_c.shape  # B：批次；T：历史帧；N：actor 数；C：隐藏通道。
+        x_forw = self.mlp(x_b_t_n_c).permute(0, 2, 1, 3).reshape(B * N, T, C)  # 合并 batch 与 actor，供 Mamba 按行人建模时间。
         if self.use_observation_prior_strength_modulation:
-            strength_flat = observation_prior_strength.reshape(B * N, T, 1).to(
+            strength_flat = observation_prior_strength.reshape(B * N, T, 1).to(  # 先验强度对齐为 Mamba 输入布局。
                 x_forw.dtype
             )
-            x_forw = x_forw * strength_flat
-        hidden = self._run(x_forw)
-        return hidden.reshape(B, N, T, C)
+            x_forw = x_forw * strength_flat  # 按每个时刻的观测先验强度缩放进入 Mamba 的特征。
+        hidden = self._run(x_forw)  # 计算每个 actor 的时序隐藏状态。
+        return hidden.reshape(B, N, T, C)  # 恢复为 [B,N,T,C] 布局。
 
 class ObservationPriorStrengthHistoryAggregation(nn.Module):
     """观测先验强度加权时序聚合内部的历史状态聚合环节。"""
 
     def __init__(
         self,
-        embed_dim: int,
-        use_observation_prior_strength_history_aggregation: bool = True,
+        embed_dim: int,  # 历史隐藏状态的特征维度。
+        use_observation_prior_strength_history_aggregation: bool = True,  # 是否启用先验强度加权聚合。
     ):
         super().__init__()
         self.use_observation_prior_strength_history_aggregation = bool(
             use_observation_prior_strength_history_aggregation
-        )
-        self.score = nn.Linear(embed_dim, 1)
+        )  # 保存先验强度历史聚合开关。
+        self.score = nn.Linear(embed_dim, 1)  # 将每个时刻的 C 维状态压成一个历史内容分数。
         nn.init.zeros_(self.score.weight)
         nn.init.zeros_(self.score.bias)
-        self.register_buffer("beta", torch.tensor(1.0))
+        self.register_buffer("beta", torch.tensor(1.0))  # 聚合中先验强度项的系数，不作为可训练参数。
 
     def forward(
         self,
@@ -418,11 +421,10 @@ class ObservationPriorStrengthHistoryAggregation(nn.Module):
 class TemporalGapAwareMamba(nn.Module):
     """时序缺失感知 Mamba。
 
-    组合两个连续环节：
-    1. 输入调制：以随观测间隔衰减的观测先验强度调制 Mamba 的输入，
-       使跨越较长缺口形成的状态与直接观测支持的状态得到区分；
-    2. 历史状态聚合：按内容分数与观测先验强度加权汇总各时刻隐状态，
-       并依窗口末端的先验强度融合末帧状态与历史汇总状态。
+    组合两个连续环节：先以观测先验强度缩放 Mamba 输入，再依据内容分数
+    与观测先验强度聚合各时刻隐状态，并根据末帧强度融合末帧与历史摘要。
+    输入调制只作用于 Mamba 的输入特征，不是状态转移门控；注释仅描述计算，
+    不预设其对预测精度的影响。
 
     内部由 :class:`ObservationPriorStrengthMamba` 与
     :class:`ObservationPriorStrengthHistoryAggregation` 实现。
@@ -430,15 +432,15 @@ class TemporalGapAwareMamba(nn.Module):
 
     def __init__(
         self,
-        embed_dim: int,
-        depth: int,
-        p_dropout: float = 0.2,
-        drop_path: float = 0.2,
-        use_observation_prior_strength_modulation: bool = True,
-        use_observation_prior_strength_history_aggregation: bool = True,
+        embed_dim: int,  # 时序模块的隐藏维度。
+        depth: int,  # Mamba block 层数。
+        p_dropout: float = 0.2,  # 时序输入变换中的 dropout 比例。
+        drop_path: float = 0.2,  # Mamba block 的随机深度比例。
+        use_observation_prior_strength_modulation: bool = True,  # 是否以先验强度缩放 Mamba 输入。
+        use_observation_prior_strength_history_aggregation: bool = True,  # 是否在历史汇总时使用先验强度。
     ):
         super().__init__()
-        self.mamba = ObservationPriorStrengthMamba(
+        self.mamba = ObservationPriorStrengthMamba(  # 输入调制与 Mamba 时序编码部分。
             embed_dim,
             depth=depth,
             p_dropout=p_dropout,
@@ -447,7 +449,7 @@ class TemporalGapAwareMamba(nn.Module):
                 use_observation_prior_strength_modulation
             ),
         )
-        self.history_aggregation = ObservationPriorStrengthHistoryAggregation(
+        self.history_aggregation = ObservationPriorStrengthHistoryAggregation(  # 对逐帧隐藏状态做加权历史聚合。
             embed_dim,
             use_observation_prior_strength_history_aggregation=(
                 use_observation_prior_strength_history_aggregation
@@ -459,11 +461,11 @@ class TemporalGapAwareMamba(nn.Module):
         interaction_states: torch.Tensor,
         observation_prior_strength: torch.Tensor,
     ):
-        hidden = self.mamba(
+        hidden = self.mamba(  # 根据交互状态和观测先验强度得到逐时刻隐藏状态。
             interaction_states,
             observation_prior_strength=observation_prior_strength,
         )
-        return self.history_aggregation(hidden, observation_prior_strength)
+        return self.history_aggregation(hidden, observation_prior_strength)  # 返回 actor 汇总表示及时间权重。
 
 
 class ObservationPriorEncoder(nn.Module):
