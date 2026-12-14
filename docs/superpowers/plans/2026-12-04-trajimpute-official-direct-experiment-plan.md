@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 在不改动本轮工作区代码的前提下，规划将正式实验从旧 TrajGap-Bench/Mixed 迁移到 TrajImpute 官方 Easy/Hard direct 协议，并加入 GAST 的 canonical Clean LOO 重跑与论文 Table 3 风格结果表。
+**Goal:** 规划将正式实验从旧 TrajGap-Bench/Mixed 迁移到 TrajImpute 官方 Easy/Hard direct 数据条件，并加入 GAST 的 canonical Clean LOO 参照与逐场景结果表。
 
 **Architecture:** 保留现有 TrajImpute pkl 读取和 direct 模型 batch contract，新增显式的 Easy/Hard protocol namespace；Clean 使用独立的 canonical ETH/UCY LOO 数据适配层，不能由 Easy 的 zero-missing 样本替代。训练 runner、评估器和结果生成器通过显式 `condition`、`protocol`、`split`、`K` 和 `manifest` 字段隔离三种条件，旧 TrajGap-Bench/Mixed artifact 只作为历史数据。
 
@@ -18,10 +18,10 @@
 - direct 模型不使用外部插补器，也不使用未来真值填补历史；未来只作为监督和评估目标。
 - 所有正式预测实验固定 `K=20`；改变 K 必须重新训练。
 - GAST checkpoint 使用最终预测头的 `val_new_minFDE20` 选点；任何外部方法保留原生选点规则时，必须写入 manifest 和表注。
-- 主表沿用论文 Table 3 的场景行与三条件列布局，列名为 `Clean`、`Easy`、`Hard`，单元格为 `ADE/FDE`；不在表名、条件名或单元格中另加 direct 标签；机器可读 artifact 仍记录 `minADE20/minFDE20`。
-- **术语口径：** 数据集名沿用 **TrajImpute**；`easy` / `hard` 只能称为**缺失构造模式（modes）**，不得称 `protocol`（原文中 protocol 隐含先插补流程）；本文条件名固定为 `Clean` / `Easy` / `Hard`，不使用原文的 `soft imputed` / `hard imputed`。
-- **表注必须写明：** (a) 本文直接以带掩码的缺失历史为输入，不使用插补器；(b) Easy/Hard 对应 TrajImpute 的 easy/hard 缺失构造模式，与原文 Table 3 的 imputed 条件信息条件不同，数值不可跨表比较；(c) 原文 impute-then-predict 数字仅列于独立 reference block，不参与排名与提升率计算。
-- 论文 Table 3 的 impute-then-predict 数字只放独立 reference block，不参与 direct 排名、加粗或提升率计算。
+- 主表按场景分组并列出 `Clean`、`Easy`、`Hard` 条件，单元格显示 `minADE20/minFDE20`；机器可读 artifact 保留完整指标语义。
+- **术语口径：** 数据集名沿用 **TrajImpute**；`easy` / `hard` 称为**缺失构造模式（modes）**；本文条件名固定为 `Clean` / `Easy` / `Hard`。
+- **表注必须写明：** (a) 本文直接以带掩码的缺失历史为输入，不使用插补器；(b) Easy/Hard 对应 TrajImpute 的 easy/hard 缺失构造模式，Clean 是独立 canonical ETH/UCY LOO 完整历史参照。
+- 不将不同信息条件下的外部指标并入 direct 主表或用于排名、加粗和提升率计算。
 - 旧 TrajGap-Bench/Mixed 输出不得按文件名相似性进入新正式汇总。
 - 任何长训练前必须完成真实数据 smoke、manifest、checkpoint 选点和 `results.json` 验收。
 
@@ -30,7 +30,7 @@
 - **官方 test 的 `seq_start_end` 重复块 offset 缺陷：** 必须只在内存中重建，并证明场景分组连续且最后一个 end 等于样本数；由 Task 1 的 release audit 测试覆盖。
 - **Clean 数据身份：** `data/ETHUCY_benchmark_rebuilt` 的 manifest 是历史重建版本，不能默认作为 canonical；由 Task 2 的 source/hash/sample-count 审计覆盖。
 - **Clean 与 Easy/Hard 的条件混淆：** 结果和 manifest 必须同时记录 `condition`、`dataset`、`protocol`、`difficulty`、`split`；由 Task 3 的 protocol matrix 测试覆盖。
-- **direct 与 impute-then-predict 指标混淆：** Table 3 风格只表示排版结构；reference block 与 direct 主表必须分开，且 `minADE20/minFDE20` 的 metric semantics 写入 JSON；由 Task 5 的 table-generation 测试覆盖。
+- **direct 与外部信息条件混淆：** 只有同一 direct 输入边界、已训练且已核验的结果进入主表；`minADE20/minFDE20` 的 metric semantics 写入 JSON；由 Task 5 的 table-generation 测试覆盖。
 - **部分方法或部分场景被误报为完整比较：** 聚合器必须按 method × condition 核验五场景完整性并拒绝缺 cell；由 Task 5 的 completeness tests 覆盖。
 
 ---
@@ -268,7 +268,7 @@
 
 ---
 
-### Task 5: 重写结果收集器，生成论文 Table 3 风格的 Clean/Easy/Hard direct 表
+### Task 5: 重写结果收集器，生成 Clean/Easy/Hard direct 结果表
 
 **Files:**
 - Modify: `docs/tools/gen_leaderboard_tables.py` 或 Create: `docs/tools/gen_trajimpute_direct_tables.py`（若现有生成器与旧协议耦合过深则新建）
@@ -279,19 +279,19 @@
 - Modify: `docs/目录说明.md`
 
 **Interfaces:**
-- Consumes: 每个 method × condition × scene × seed 的验证过的 `results.json`，Task 1/2 的 source manifests，以及论文 Table 3 的 reference values。
-- Produces: direct 主表、单独 impute reference block、逐条件/逐场景/五场景 macro 与可选 micro 聚合；缺 cell、重复 artifact、protocol mismatch、K mismatch 或错误信息边界时拒绝写表。
+- Consumes: 每个 method × condition × scene × seed 的验证过的 `results.json` 和 Task 1/2 的 source manifests。
+- Produces: direct 主表、逐条件/逐场景/五场景 macro 与可选 micro 聚合；缺 cell、重复 artifact、protocol mismatch、K mismatch 或错误信息边界时拒绝写表。
 
-- [ ] **Step 1: 写失败测试，锁定 direct/reference 隔离和完整性。**
+- [ ] **Step 1: 写失败测试，锁定 direct 结果边界和完整性。**
 
   在 `tests/test_trajimpute_direct_tables.py` 中构造临时 results：
 
-  - direct `Clean/Easy/Hard` 三条件均有五场景时，生成 Table 3 风格条件行；
+  - direct `Clean/Easy/Hard` 三条件均有五场景时，生成按场景分组的结果表；
   - 任一 method 缺一个 scene 或 condition 时，聚合器返回错误而不是生成部分 Avg；
   - `protocol="trajgap-bench"`、`mixed-direct`、`imputation=true` 或 `K!=20` 的 artifact 被排除并报告原因；
-  - reference JSON/CSV 只能进入 reference block，不能参与 direct best 加粗；
+  - 外部信息条件不同的 JSON/CSV 不得进入 direct 表，也不能参与 direct best 加粗；
   - macro 是五场景等权，micro 按结果 sample count 加权，二者不互相替代；
-  - table footnote 明确 direct `minADE20/minFDE20` 与论文单轨 impute `ADE/FDE` 不同。
+  - 表注明确 direct 输入边界和 Clean/Easy/Hard 条件定义。
 
 - [ ] **Step 2: 运行测试确认旧生成器会错误收集 Mixed/TrajGap 或无法表达 Clean。**
 
@@ -304,9 +304,9 @@
   - 以结构化 identity `(method, condition, scene, split, seed, K, protocol, git_revision)` 过滤；
   - 逐 method/condition 核验五场景恰好一个有效 cell，重复或跨 revision 时 fail closed；
   - Clean 不计算 missing severity；Easy/Hard 保留 exact missing-level appendix；
-  - 表格采用论文 Table 3 的 `scene -> Clean/Easy/Hard` 组织，单元格显示 `ADE/FDE`；底层仍从 `minADE20/minFDE20` artifact 生成；
-  - 生成器自动输出表注，内容包含：本文为 direct prediction（无插补器）、Easy/Hard 为缺失构造模式而非原文的 imputed 条件、原文数字仅作 reference 不参与排名；
-  - 结果表只展示 direct-adapted controls，论文 Table 3 的六个 impute-then-predict 方法写入独立 reference 文档；
+  - 表格按 `scene -> Clean/Easy/Hard` 组织，单元格显示 `minADE20/minFDE20`；
+  - 生成器自动输出表注，说明本文为 direct prediction（无插补器）、Easy/Hard 为缺失构造模式、Clean 是独立完整历史参照；
+  - 不把其他信息条件下的外部指标写入 direct 结果表；
   - 所有表格数字来自 artifacts 现算，不能手填旧文档数字。
 
 - [ ] **Step 4: 生成并检查 Markdown/LaTeX（如已有项目流程要求）。**
@@ -356,13 +356,13 @@
 
   每个 cell 必须有 manifest、选中 checkpoint、validation monitor、eval `results.json`、样本数和 finite metrics；按 method × condition 核验五场景完整后才能生成 Avg。若断点续训时代码或协议 revision 变化，标记 mixed-revision 并重跑，不得静默合并。
 
-- [ ] **Step 5: 生成正式 Table 3 风格 direct 表和 reference 表。**
+- [ ] **Step 5: 生成正式 Clean/Easy/Hard direct 结果表。**
 
   Run: `PYTHONPATH=. python docs/tools/gen_trajimpute_direct_tables.py --write`
 
   Run: `pytest -q tests/test_trajimpute_direct_tables.py`
 
-  Expected: 表格只含新协议 artifact；Clean/Easy/Hard 条件清楚；direct 与 impute reference 不混榜；所有 method/condition 五场景完整。
+  Expected: 表格只含新协议 artifact；Clean/Easy/Hard 条件清楚；不同信息边界的结果不混入主表；所有 method/condition 五场景完整。
 
 - [ ] **Step 6: 运行最终仓库验证。**
 
