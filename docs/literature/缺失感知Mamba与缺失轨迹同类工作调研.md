@@ -4,18 +4,18 @@
 
 ## 一、行人及多主体轨迹中的不完整历史
 
-| 工作 | 发表 | 研究目标 | 方法要点 | 与 GAST 的边界 |
+| 工作 | 发表 | 研究目标 | 方法要点 | 与 MAST 的边界 |
 |---|---|---|---|---|
 | 插补后预测（范式） | 不对应单篇论文 | 先恢复缺失历史，再输入未来预测器 | 独立插补后执行预测 | 与直接预测同属不完整历史下的未来预测，区别在是否设置历史坐标恢复步骤 |
-| GC-VRNN | CVPR 2023 | 多主体历史插补与未来预测 | 多空间图神经网络、Conditional VRNN、Temporal Decay 联合学习 | 包含历史坐标恢复目标；GAST 直接预测未来 |
-| MS-TIP | ICML 2024 | 行人历史插补和未来预测 | masked self-attention 插补、多尺度超图、场景注意力 | 联合恢复与预测；任务本身与 GAST 同属不完整历史预测 |
+| GC-VRNN | CVPR 2023 | 多主体历史插补与未来预测 | 多空间图神经网络、Conditional VRNN、Temporal Decay 联合学习 | 包含历史坐标恢复目标；MAST 直接预测未来 |
+| MS-TIP | ICML 2024 | 行人历史插补和未来预测 | masked self-attention 插补、多尺度超图、场景注意力 | 联合恢复与预测；任务本身与 MAST 同属不完整历史预测 |
 | Sports-Traj | ICLR 2025 | 体育多主体轨迹预测、插补与恢复 | Ghost Spatial Masking、双向 Temporal Mamba、BTS 间隔调制 | 掩码轨迹生成与缺失间隔调制已有正式先例；领域和协议不同 |
 | UniMTD | ICCV 2025 | 多主体轨迹预测、插补和恢复 | 以观测/掩码区域统一扩散建模 | 统一轨迹生成已有先例；比较需按恢复目标区分 |
 | U2Diff | CVPR 2025 | 不确定性相关的多主体扩散轨迹建模 | 统一补全与预测 | 主要体育多主体设定，不等同于行人 direct 对照 |
-| Collaborative Observation Imputation and Trajectory Prediction | IEEE TMC | 协同插补与未来预测 | 以一致性评估联合历史恢复和未来预测 | CCF A 类期刊工作；其恢复目标与 GAST 不同 |
+| Collaborative Observation Imputation and Trajectory Prediction | IEEE TMC | 协同插补与未来预测 | 以一致性评估联合历史恢复和未来预测 | CCF A 类期刊工作；其恢复目标与 MAST 不同 |
 | Recover to Predict | CVPR 2026 | 变长历史条件下的轨迹预测 | 渐进恢复省略的历史片段 | 恢复后预测路线，数据对象为自动驾驶轨迹 |
-| BCDiff | NeurIPS 2023 | 极少观测下的过去和未来生成 | 双向扩散生成未观测过去与未来 | 显式生成未观测历史；GAST 不设置历史重建目标 |
-| SingularTrajectory | CVPR 2024 | 统一多类轨迹预测任务 | 奇异空间、场景自适应 anchor、级联扩散 | anchor 用于场景地图上的运动原型调整，不等同于 GAST 的末次有效观测条件 |
+| BCDiff | NeurIPS 2023 | 极少观测下的过去和未来生成 | 双向扩散生成未观测过去与未来 | 显式生成未观测历史；MAST 不设置历史重建目标 |
+| SingularTrajectory | CVPR 2024 | 统一多类轨迹预测任务 | 奇异空间、场景自适应 anchor、级联扩散 | anchor 用于场景地图上的运动原型调整，不等同于 MAST 的末次有效观测条件 |
 
 | Momentary Observation | CVPR 2022 | 极少观测下的行人未来预测 | 研究有效观测很少时的未来推断 | 输入数量受限，不等同于缺失坐标恢复 |
 | How Many Observations Are Enough? | CVPR 2022 | 用少量末端观测维持轨迹预测 | 知识蒸馏适配有限观测数量 | 关注可用观测数量 |
@@ -29,13 +29,13 @@
 2. 在统一框架中联合插补与预测；
 3. 不以缺失坐标恢复为显式目标，直接依据不完整历史预测未来。
 
-这三类仍然是在处理不完整历史条件下的未来预测问题。GAST 与前两类的差异是恢复目标和信息流，不应写成完全不同的任务。极少帧、长度偏移和掩码轨迹生成可作为相邻设定，需说明各自控制的变量。
+这三类仍然是在处理不完整历史条件下的未来预测问题。MAST 与前两类的差异是恢复目标和信息流，不应写成完全不同的任务。极少帧、长度偏移和掩码轨迹生成可作为相邻设定，需说明各自控制的变量。
 
 ## 二、有限观测长度与变化
 
 实验数据使用 TrajImpute 官方 Easy/Hard release；该 release 仅作为数据来源，不列为学术方法文献。
 
-| 工作 | 发表 | 关注点 | 与 GAST 的边界 |
+| 工作 | 发表 | 关注点 | 与 MAST 的边界 |
 |---|---|---|---|
 | LaKD | NeurIPS 2024 | 任意长度观测下的知识迁移 | 重点是长度变化适应 |
 | FlexiLength | CVPR 2024 | 观测长度偏移及位置编码/归一化适应 | 重点是 train-test length shift |

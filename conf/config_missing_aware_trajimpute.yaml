@@ -3,10 +3,10 @@
 # 用法（单场景 smoke）：
 #   PYTHONPATH=. python train.py --config-name=config_missing_aware_trajimpute \
 #     scene=ETH-M \
-#     hydra.run.dir=outputs/trajgap_smoke/GAST_ETH-M
+#     hydra.run.dir=outputs/trajgap_smoke/MAST_ETH-M
 defaults:
   - datamodule: trajimpute
-  - model: gast_model_forecast
+  - model: mast_model_forecast
   - _self_
 
 hydra:
@@ -47,7 +47,7 @@ warmup_epochs: 5
 precision: bf16
 # 主链 K=20 配置：时序聚合使用 Mamba，并按观测先验强度汇总历史状态。
 # optimizer
-# GAST 基础策略：AdamW 参数分组覆盖所有可训练参数；自定义 mixer/RMSNorm
+# MAST 基础策略：AdamW 参数分组覆盖所有可训练参数；自定义 mixer/RMSNorm
 # 不在 decay 白名单时进入 no-decay 组，不允许被静默遗漏。
 lr: 0.001
 weight_decay: 0.0001
@@ -61,7 +61,7 @@ log_model: all
 test: false
 
 # 模型版本标签（仅用于 output 命名）。
-model_version: 'GAST'
+model_version: 'MAST'
 
 model:
   target:

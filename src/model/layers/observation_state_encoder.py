@@ -1,14 +1,14 @@
-"""GAST 观测感知编码器的内部实现。
+"""MAST 观测感知编码器的内部实现。
 
 公开名称与实现类对应关系：
 - 观测感知编码器（OAE）：ObservationAwareEncoder
 - 空间交互感知模块：SpatialInteractionAwareModule
-- 时序缺失感知 Mamba：TemporalGapAwareMamba
+- 时序缺失感知 Mamba：TemporalMissingAwareMamba
 - └ 输入调制环节：ObservationPriorStrengthMamba
 - └ 历史状态聚合环节：ObservationPriorStrengthHistoryAggregation
 
 类名是代码实现标识，论文正文使用左侧名称。实例属性名与类名保持语义
-一致（``spatial_interaction`` / ``temporal_gap_mamba``）；更早的属性名由
+一致（``spatial_interaction`` / ``temporal_missing_mamba``）；更早的属性名由
 ``_LEGACY_STATE_DICT_PREFIXES`` 在加载时自动归一，旧 checkpoint 仍可直接加载。
 """
 
@@ -142,7 +142,7 @@ class SpatialInteractionAwareModule(nn.Module):
 
     在每个历史时刻建模行人之间的空间交互，并围绕“谁可以作为交互消息源”
     做三件事：
-    1. 由当前帧各行人观测资格经可学习嵌入后池化，构造缺失上下文令牌（Gap Context Token, GCT），
+    1. 由当前帧各行人观测资格经可学习嵌入后池化，构造缺失上下文令牌（Missing Context Token, MCT），
        使缺失行人仍可作为查询参与交互，同时保留场景的缺失结构；
     2. 按观测资格筛选普通消息源，缺失行人不再作为消息源；
     3. 将相对位置、相对速度与朝向关系映射为多头注意力偏置。
@@ -155,7 +155,7 @@ class SpatialInteractionAwareModule(nn.Module):
         input_dim: int,  # 每帧输入特征维度。
         model_dim: int,  # 空间交互输出的嵌入维度。
         num_heads: int,  # 多头注意力头数。
-        operator: str = "max",  # GCT 对 actor 维的池化方式。
+        operator: str = "max",  # MCT 对 actor 维的池化方式。
         p_dropout: float = 0.2,  # embedding/attention/FFN 的 dropout 比例。
         use_interaction_bias: bool = True,  # 是否启用基于相对运动的注意力偏置。
         use_source_filter: bool = True,  # 是否仅允许有效观测 actor 作为消息源。
@@ -163,7 +163,7 @@ class SpatialInteractionAwareModule(nn.Module):
         super().__init__()
         if operator not in {"mean", "sum", "max"}:
             raise ValueError(f"unsupported interaction operator={operator!r}")
-        self.operator = operator  # 保存 GCT 池化算子名称。
+        self.operator = operator  # 保存 MCT 池化算子名称。
         self.use_interaction_bias = bool(use_interaction_bias)  # 保存交互偏置开关。
         self.use_source_filter = bool(use_source_filter)  # 保存消息源筛选开关。
         self.patch_embed = nn.Sequential(  # 将每帧运动特征投影到 model_dim。
@@ -172,7 +172,7 @@ class SpatialInteractionAwareModule(nn.Module):
             nn.LeakyReLU(),
             nn.Dropout(p_dropout),
         )
-        self.attn_layer = nn.MultiheadAttention(  # 在同一帧 actor 与 GCT token 间做多头注意力。
+        self.attn_layer = nn.MultiheadAttention(  # 在同一帧 actor 与 MCT token 间做多头注意力。
             embed_dim=model_dim,
             num_heads=num_heads,
             dropout=p_dropout,
@@ -187,7 +187,7 @@ class SpatialInteractionAwareModule(nn.Module):
             nn.Linear(model_dim, model_dim, bias=False),
             nn.Dropout(p_dropout),
         )
-        self.mask_embed = nn.Sequential(  # 将 actor 的观测资格模式编码成 GCT 的输入特征。
+        self.mask_embed = nn.Sequential(  # 将 actor 的观测资格模式编码成 MCT 的输入特征。
             nn.Linear(model_dim, model_dim, bias=False),
             nn.LayerNorm(model_dim),
             nn.LeakyReLU(),
@@ -220,12 +220,12 @@ class SpatialInteractionAwareModule(nn.Module):
             nn.init.constant_(m.bias, 0)
             nn.init.constant_(m.weight, 1.0)
 
-    def _gap_context_token(
+    def _missing_context_token(
         self,
         mask_bt_n: torch.Tensor,  # [B*T,N] 当前各 actor 的观测资格。
         key_padding_bt: torch.Tensor,  # [B*T,N] True 表示 padding actor。
     ) -> torch.Tensor:
-        """Pool valid-actor observation masks into one gap context token."""
+        """Pool valid-actor observation masks into one missing-context token."""
         keep = (~key_padding_bt).float().unsqueeze(-1)  # [B*T,N,1]，1 表示非 padding actor。
         mask_bt_n = mask_bt_n.float() * keep.squeeze(-1)  # padding 行置 0
         c = self.mask_embed[0].in_features  # 缺失状态嵌入的通道维度 C。
@@ -256,14 +256,14 @@ class SpatialInteractionAwareModule(nn.Module):
         B, T, N, _ = x.shape  # 批次大小、历史帧数、actor 数和输入特征维度。
         h = self.patch_embed(x)  # 将输入特征投影至模型维度，形状 [B,T,N,C]。
 
-        # GCT：padding actor 不参与池化
+        # MCT：padding actor 不参与池化
         mask_bt_n = mask.reshape(B * T, N)
         kp_bt = key_padding.unsqueeze(1).expand(B, T, N).reshape(B * T, N)
-        gct = self._gap_context_token(mask_bt_n, kp_bt)  # [B*T,1,C]
+        mct = self._missing_context_token(mask_bt_n, kp_bt)  # [B*T,1,C]
 
-        tokens = torch.cat([gct, h.reshape(B * T, N, -1)], dim=1)  # [B*T, N+1, C]
+        tokens = torch.cat([mct, h.reshape(B * T, N, -1)], dim=1)  # [B*T, N+1, C]
 
-        qkv = self.norm1(tokens)  # 归一化 actor 与 GCT token，作为注意力的 query/key/value。
+        qkv = self.norm1(tokens)  # 归一化 actor 与 MCT token，作为注意力的 query/key/value。
         if self.use_interaction_bias:
             interactions = build_framewise_interaction_features(
                 positions, source_eligibility.bool()
@@ -284,7 +284,7 @@ class SpatialInteractionAwareModule(nn.Module):
             if self.use_source_filter
             else torch.ones(B, T, N, dtype=torch.bool, device=x.device)
         )
-        source_allowed = torch.cat(  # GCT 永远允许作为消息源，actor 来源按资格和 padding 筛选。
+        source_allowed = torch.cat(  # MCT 永远允许作为消息源，actor 来源按资格和 padding 筛选。
             [
                 torch.ones(B, T, 1, dtype=torch.bool, device=x.device),
                 actor_sources & ~key_padding.unsqueeze(1),
@@ -314,7 +314,7 @@ class SpatialInteractionAwareModule(nn.Module):
         )
         x_attn = attn_out
         x_attn = self.ffn(self.norm2(x_attn)) + x_attn  # 前馈网络残差更新。
-        y = self.norm3(x_attn)[:, 1:, :].reshape(B, T, N, -1)  # 去掉 GCT，只保留 actor 输出并还原形状。
+        y = self.norm3(x_attn)[:, 1:, :].reshape(B, T, N, -1)  # 去掉 MCT，只保留 actor 输出并还原形状。
         return y
 
 
@@ -418,7 +418,7 @@ class ObservationPriorStrengthHistoryAggregation(nn.Module):
         )
 
 
-class TemporalGapAwareMamba(nn.Module):
+class TemporalMissingAwareMamba(nn.Module):
     """时序缺失感知 Mamba。
 
     组合两个连续环节：先以观测先验强度缩放 Mamba 输入，再依据内容分数
@@ -473,8 +473,9 @@ class ObservationPriorEncoder(nn.Module):
 
     # 旧 checkpoint 参数前缀 -> 当前前缀。按顺序应用，可链式匹配：
     # 最早的 state_strength_* 先归一为 observation_prior_strength_*，
-    # 再进一步归一为当前的 temporal_gap_mamba。
+    # 再进一步归一为当前的 temporal_missing_mamba。
     _LEGACY_STATE_DICT_PREFIXES = (
+        ("temporal_gap_mamba.", "temporal_missing_mamba."),
         ("state_strength_decay_logit", "observation_prior_strength_decay_logit"),
         ("state_strength_aggregation.", "observation_prior_strength_aggregation."),
         (
@@ -484,7 +485,7 @@ class ObservationPriorEncoder(nn.Module):
         ("framewise_interaction.", "spatial_interaction."),
         (
             "observation_prior_strength_aggregation.",
-            "temporal_gap_mamba.",
+            "temporal_missing_mamba.",
         ),
     )
 
@@ -515,8 +516,8 @@ class ObservationPriorEncoder(nn.Module):
         self.observation_prior_strength_decay_logit = nn.Parameter(
             torch.tensor(-2.2521685)
         )
-        self.temporal_gap_mamba = (
-            TemporalGapAwareMamba(
+        self.temporal_missing_mamba = (
+            TemporalMissingAwareMamba(
                 embed_dim,
                 depth=depth,
                 p_dropout=p_dropout,
@@ -586,7 +587,7 @@ class ObservationPriorEncoder(nn.Module):
             positions=positions,
             source_eligibility=source_eligibility,
         )
-        output, _ = self.temporal_gap_mamba(
+        output, _ = self.temporal_missing_mamba(
             interaction_states, observation_prior_strength
         )
 

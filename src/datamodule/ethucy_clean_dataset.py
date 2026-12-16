@@ -1,4 +1,4 @@
-"""Canonical ETH/UCY complete-history LOO data for GAST."""
+"""Canonical ETH/UCY complete-history LOO data for MAST."""
 
 from pathlib import Path
 import pickle

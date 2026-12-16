@@ -1,6 +1,6 @@
 defaults:
   - datamodule: ethucy_clean
-  - model: gast_model_forecast
+  - model: mast_model_forecast
   - _self_
 
 hydra:
@@ -23,7 +23,7 @@ train_sampling_scheme: natural
 train_sampling_seed: ${seed}
 checkpoint:
 pretrained_weights:
-output: gast_clean_${model_version}_${scene}
+output: mast_clean_${model_version}_${scene}
 clean_suffix: _clean
 
 num_workers: 4
@@ -43,7 +43,7 @@ limit_val_batches:
 limit_test_batches:
 log_model: all
 test: false
-model_version: GAST
+model_version: MAST
 
 model:
   target:

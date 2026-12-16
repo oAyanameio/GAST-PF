@@ -1,4 +1,4 @@
-"""Regression tests for complete GAST AdamW parameter coverage."""
+"""Regression tests for complete MAST AdamW parameter coverage."""
 
 from src.model.forecasting_module import ForecastingLightningModule
 

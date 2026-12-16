@@ -1,4 +1,4 @@
-"""Enumerate every module in GAST with parameter counts."""
+"""Enumerate every module in MAST with parameter counts."""
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 

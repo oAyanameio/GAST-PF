@@ -11,9 +11,9 @@
 
 用法：
   PYTHONNOUSERSITE=1 PYTHONPATH=. python scripts/训练与评估/run_trajimpute_experiments.py \
-      --protocol easy --variant GAST \
+      --protocol easy --variant MAST \
       --scenes ETH HOTEL UNIV ZARA1 ZARA2 \
-      --seed 2024 --gpu 2 --output-root outputs/gast_conditions_easy
+      --seed 2024 --gpu 2 --output-root outputs/mast_conditions_easy
 """
 
 import argparse
@@ -43,16 +43,21 @@ EVAl_SCRIPT = REPO / "scripts/结果分析/evaluate_trajimpute_direct.py"
 SCENES = ["ETH", "HOTEL", "UNIV", "ZARA1", "ZARA2"]
 DIRECT_NUM_MODES = 20
 DEFAULT_PROTOCOL = "clean"
-DEFAULT_VARIANT = "GAST"
+DEFAULT_VARIANT = "MAST"
 TRAJIMPUTE_ROOT = "/home/lbh/TrajImpute/dataset/TrajImpute"
 CLEAN_ROOT = "/home/lbh/datasets/trajectory_prediction/eth_ucy/original"
 OPTIMIZER_POLICY = "adamw_complete_module_local_v1"
 _LEGACY_VARIANT_ALIASES = {
-    "GAST-content-only-readout": "GAST-content-only-history-aggregation",
+    "GAST": "MAST",
+    "GAST-no-interaction-bias": "MAST-no-interaction-bias",
+    "GAST-no-source-filter": "MAST-no-source-filter",
+    "GAST-no-state-strength-modulation": "MAST-no-state-strength-modulation",
+    "GAST-content-only-history-aggregation": "MAST-content-only-history-aggregation",
+    "GAST-content-only-readout": "MAST-content-only-history-aggregation",
 }
 
-# Encoder ablations change one switch; the GAST decoder stays fully enabled.
-_GAST_BASE = {
+# Encoder ablations change one switch; the MAST decoder stays fully enabled.
+_MAST_BASE = {
     "encoder_depth": 4,
     "interaction_operator": "max",
     "others_loss_weight": 0.1,
@@ -64,14 +69,14 @@ _GAST_BASE = {
     "use_last_valid_anchor": True,
 }
 VARIANTS = {
-    "GAST": dict(_GAST_BASE),
-    "GAST-no-interaction-bias": {**_GAST_BASE, "use_interaction_bias": False},
-    "GAST-no-source-filter": {**_GAST_BASE, "use_source_filter": False},
-    "GAST-no-state-strength-modulation": {
-        **_GAST_BASE, "use_observation_prior_strength_modulation": False
+    "MAST": dict(_MAST_BASE),
+    "MAST-no-interaction-bias": {**_MAST_BASE, "use_interaction_bias": False},
+    "MAST-no-source-filter": {**_MAST_BASE, "use_source_filter": False},
+    "MAST-no-state-strength-modulation": {
+        **_MAST_BASE, "use_observation_prior_strength_modulation": False
     },
-    "GAST-content-only-history-aggregation": {
-        **_GAST_BASE, "use_observation_prior_strength_history_aggregation": False
+    "MAST-content-only-history-aggregation": {
+        **_MAST_BASE, "use_observation_prior_strength_history_aggregation": False
     },
 }
 
@@ -135,7 +140,7 @@ def resolve_scenes(scenes):
 
 def checkpoint_monitor(num_modes):
     if num_modes != DIRECT_NUM_MODES:
-        raise ValueError(f"formal GAST conditions require K={DIRECT_NUM_MODES}")
+        raise ValueError(f"formal MAST conditions require K={DIRECT_NUM_MODES}")
     return f"val_new_minFDE{num_modes}"
 
 
@@ -925,7 +930,7 @@ def main():
     ap.add_argument(
         "--variant",
         default=DEFAULT_VARIANT,
-        choices=list(VARIANTS),
+        choices=list(VARIANTS) + list(_LEGACY_VARIANT_ALIASES),
     )
     ap.add_argument("--scenes", nargs="+", default=None)
     ap.add_argument("--data-root", default=None)
@@ -941,11 +946,11 @@ def main():
     ap.add_argument("--train-sampling-seed", type=int, default=None,
                     help="sampler seed；默认跟随 --seed")
     ap.add_argument("--K", type=int, default=DIRECT_NUM_MODES, choices=[DIRECT_NUM_MODES])
-    ap.add_argument("--output-root", default="outputs/gast_conditions")
+    ap.add_argument("--output-root", default="outputs/mast_conditions")
     ap.add_argument(
         "--init-checkpoint",
         default=None,
-        help="optional compatible GAST checkpoint loaded before training",
+        help="optional compatible MAST checkpoint loaded before training",
     )
     ap.add_argument("--allow-scene-partition", action="store_true",
                     help="allow disjoint subsets of the five scenes for coordinated GPU lanes")
@@ -956,6 +961,7 @@ def main():
                     help="标记为筛选实验（正式非确认性）")
     ap.add_argument("--limit-batches", type=int, default=2, help="smoke 用")
     args = ap.parse_args()
+    args.variant = _LEGACY_VARIANT_ALIASES.get(args.variant, args.variant)
     if args.train_sampling_seed is None:
         args.train_sampling_seed = args.seed
 

@@ -2,9 +2,9 @@
 
 ## 意图与研究问题
 
-本实验重新建立 GAST-PF 的正式实验口径，放弃现有 TrajGap-Bench 作为对外协议名称和 Mixed 训练口径，但保留 direct 预测任务：模型直接接收带缺失观测的历史轨迹及其有效性掩码，预测完整的未来 12 帧，不使用外部插补器，也不使用未来真值填补历史。
+本实验重新建立 MAST-PF 的正式实验口径，放弃现有 TrajGap-Bench 作为对外协议名称和 Mixed 训练口径，但保留 direct 预测任务：模型直接接收带缺失观测的历史轨迹及其有效性掩码，预测完整的未来 12 帧，不使用外部插补器，也不使用未来真值填补历史。
 
-- 实验要回答：在 TrajImpute 官方数据发布及其 Easy/Hard 数据构造下，GAST 能否在不恢复缺失坐标的条件下生成多模态未来轨迹；GAST 在完整历史、Easy 缺失和 Hard 缺失之间的结果如何变化。其他方法不在本轮重跑范围内。
+- 实验要回答：在 TrajImpute 官方数据发布及其 Easy/Hard 数据构造下，MAST 能否在不恢复缺失坐标的条件下生成多模态未来轨迹；MAST 在完整历史、Easy 缺失和 Hard 缺失之间的结果如何变化。其他方法不在本轮重跑范围内。
 
 本文使用 TrajImpute 官方 release、官方 easy/hard 缺失构造和官方 train/val/test 划分，另行进行 direct 预测实验；外部插补器不进入本实验数据流。
 
@@ -58,7 +58,7 @@ Easy 和 Hard 各自拥有独立的 train/val/test 链路；Clean 另用原始 E
 
 ### 方案二：只使用 TrajImpute Easy/Hard，以外部结果替代 Clean
 
-该方案不能提供 GAST 自己的 canonical Clean direct 结果，也不能用其他方法或协议的数值代替本模型实测结果；该方案不符合当前决定，排除。
+该方案不能提供 MAST 自己的 canonical Clean direct 结果，也不能用其他方法或协议的数值代替本模型实测结果；该方案不符合当前决定，排除。
 
 ### 方案三：对缺失历史先插补再预测
 
@@ -78,9 +78,9 @@ Easy 与 Hard 不合并训练。每个条件都使用独立输出根和独立 ma
 
 ### 模型、选点与评估
 
-- 方法：GAST 主方法及完成 direct 输入适配、训练配置和 checkpoint 核验的对照方法；学术相关工作与实验对照分别按各自门槛筛选。
+- 方法：MAST 主方法及完成 direct 输入适配、训练配置和 checkpoint 核验的对照方法；学术相关工作与实验对照分别按各自门槛筛选。
 - 候选数：`K=20`；改变 K 必须重新训练，不允许从其他 K 的 checkpoint 直接评估。
-- checkpoint：每个方法只使用其预先声明的验证集选择指标；GAST 使用最终预测头对应的 `val_new_minFDE20`。外部方法如保留原生选点规则，必须在表注中显式披露。
+- checkpoint：每个方法只使用其预先声明的验证集选择指标；MAST 使用最终预测头对应的 `val_new_minFDE20`。外部方法如保留原生选点规则，必须在表注中显式披露。
 - 主结果：每个场景报告 `minADE20/minFDE20`，并计算五场景 macro average；可同时保留 micro average，但不以 micro 替代 macro。
 - Clean、Easy、Hard 的结果按场景列出，单元格为 `minADE20/minFDE20`；结果 JSON 保留相同机器可读语义。
 - 表注按以下模板书写：
@@ -105,7 +105,7 @@ direct 主表只能包含以下两类结果：
 - 五个留出场景的测试样本数与 canonical 记录一致，不能使用重切窗版本的异常数量；
 - train/val/test 不存在未来轨迹泄漏；
 - Clean 输入无 NaN、无 missing mask，8 帧历史与 12 帧未来 shape 正确；
-- 适配器输出与现有 GAST batch contract 一致，局部坐标、速度和邻居分组在完整历史条件下通过等价性检查；
+- 适配器输出与现有 MAST batch contract 一致，局部坐标、速度和邻居分组在完整历史条件下通过等价性检查；
 - manifest 写入数据根、split 文件列表、hash、fold、seed、K、monitor、代码 revision 和 checkpoint 选择规则。
 
 现有 `data/ETHUCY_benchmark_rebuilt` 只能作为历史重建产物，不能因文件存在而通过上述门槛。若 canonical raw source 不可访问，Clean 实验暂停，不能以旧结果或重建目录替代。
@@ -116,7 +116,7 @@ direct 主表只能包含以下两类结果：
 
 - 五个场景的 `Clean / Easy / Hard` 条件表；
 - 每个条件的 `minADE20/minFDE20`、样本数、macro average，以及必要的 micro average；
-- GAST 与 direct-adapted controls 的方法身份、代码 revision、checkpoint 和选择指标；
+- MAST 与 direct-adapted controls 的方法身份、代码 revision、checkpoint 和选择指标；
 - 实验数据来源说明，明确 TrajImpute release 仅作数据与划分来源；
 - Easy/Hard 精确缺失等级附录；
 - 数据审计记录和每个 cell 的 `results.json`。
@@ -128,8 +128,8 @@ direct 主表只能包含以下两类结果：
 1. 只读审计官方 TrajImpute release、当前 direct adapter、旧协议产物和 canonical Clean source。
 2. 实现 Easy/Hard 独立 protocol 参数与输出 namespace；保留旧代码但禁止其进入正式新表。
 3. 完成 Clean canonical adapter 和最小真实 batch smoke；验证 split、shape、mask、样本数和 manifest。
-4. 对 GAST 进行单场景、单 seed、短 epoch 端到端 smoke：训练、验证选点、K=20 评估、`results.json`。
-5. 在同一 committed revision 下运行 GAST Clean/Easy/Hard 正式矩阵；按预注册 seed 扩展确认轮次。
+4. 对 MAST 进行单场景、单 seed、短 epoch 端到端 smoke：训练、验证选点、K=20 评估、`results.json`。
+5. 在同一 committed revision 下运行 MAST Clean/Easy/Hard 正式矩阵；按预注册 seed 扩展确认轮次。
 6. 逐个接入已选 direct controls，保留方法原生训练/选点差异的审计记录。
 7. 程序化生成 Clean/Easy/Hard direct 结果表，并核验五场景完整性和结果来源。
 8. 完成结果完整性、协议元数据、代码 revision、聚合和论文表注审计后，才允许将数字写入正式论文结果。

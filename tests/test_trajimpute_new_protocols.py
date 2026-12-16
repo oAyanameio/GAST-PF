@@ -1,4 +1,4 @@
-"""Regression tests for the Clean/Easy/Hard GAST experiment contract."""
+"""Regression tests for the Clean/Easy/Hard MAST experiment contract."""
 
 import sys
 from pathlib import Path

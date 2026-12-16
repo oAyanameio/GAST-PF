@@ -1,14 +1,14 @@
-"""缺失感知锚点解码器（Gap-Aware Anchor Decoder, GAAD）。
+"""缺失感知锚点解码器（Missing-Aware Anchor Decoder, MAAD）。
 
-GAAD 是 GAST 的解码侧模块。它根据目标行人的观测掩码确定末次有效观测，
+MAAD 是 MAST 的解码侧模块。它根据目标行人的观测掩码确定末次有效观测，
 并使用该观测到未来采样位置的实际间隔构造时间条件，随后生成多模态未来轨迹。
 该说明描述当前实现的数据流，不单独构成论文创新主张。
 
 命名约定（论文与代码对应）：
 - 观测感知编码器 → ObservationAwareEncoder (OAE)
-- 缺失感知锚点解码器 → GapAwareAnchorDecoder (GAAD)
+- 缺失感知锚点解码器 → MissingAwareAnchorDecoder (MAAD)
 
-旧名 ``GoalGuidedDecoder`` 作为兼容别名保留，以支持既有 checkpoint 与导入路径。
+历史名称 ``GoalGuidedDecoder`` 和 ``MissingAwareAnchorDecoder`` 均作为兼容别名保留，以支持既有 checkpoint 与导入路径。
 """
 
 from __future__ import annotations
@@ -20,8 +20,8 @@ import torch.nn.functional as F
 from .transformer_blocks import Cross_Block
 
 
-class GapAwareAnchorDecoder(nn.Module):
-    """缺失感知锚点解码器（GAAD）。
+class MissingAwareAnchorDecoder(nn.Module):
+    """缺失感知锚点解码器（MAAD）。
 
     以末次有效观测为锚点，按实际预测跨度生成时间条件化的多模态未来轨迹。
 
@@ -246,5 +246,7 @@ class GapAwareAnchorDecoder(nn.Module):
         }
 
 
-# 旧名别名：保持既有导入与 checkpoint 可用。
-GoalGuidedDecoder = GapAwareAnchorDecoder
+# 历史名称别名：保持旧导入路径与 checkpoint 兼容。
+GoalGuidedDecoder = MissingAwareAnchorDecoder
+# 兼容旧名：GapAwareAnchorDecoder 是历史公开名称。
+GapAwareAnchorDecoder = MissingAwareAnchorDecoder

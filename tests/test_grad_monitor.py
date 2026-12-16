@@ -23,9 +23,9 @@ class _FakeNet(torch.nn.Module):
         super().__init__()
         self.observation_encoder = torch.nn.Module()
         self.observation_encoder.spatial_interaction = torch.nn.Linear(4, 4)
-        self.observation_encoder.temporal_gap_mamba = torch.nn.Module()
-        self.observation_encoder.temporal_gap_mamba.mamba = torch.nn.Linear(4, 4)
-        self.observation_encoder.temporal_gap_mamba.history_aggregation = torch.nn.Linear(4, 4)
+        self.observation_encoder.temporal_missing_mamba = torch.nn.Module()
+        self.observation_encoder.temporal_missing_mamba.mamba = torch.nn.Linear(4, 4)
+        self.observation_encoder.temporal_missing_mamba.history_aggregation = torch.nn.Linear(4, 4)
         self.anchor_decoder = torch.nn.Linear(4, 4)
         self.other_head = torch.nn.Linear(4, 4)
 
@@ -47,13 +47,13 @@ def _seed_grads(module, scale=1.0):
 def test_group_of_maps_modules():
     assert group_of("observation_encoder.spatial_interaction.patch_embed.0.weight") == "enc.interaction"
     assert group_of(
-        "observation_encoder.temporal_gap_mamba.mamba.mamba_blocks.0.mixer.A_log"
+        "observation_encoder.temporal_missing_mamba.mamba.mamba_blocks.0.mixer.A_log"
     ) == "enc.mamba"
     assert group_of(
         "observation_encoder.observation_prior_strength_decay_logit"
     ) == "enc.observation_prior_strength"
     assert group_of(
-        "observation_encoder.temporal_gap_mamba.history_aggregation.score.weight"
+        "observation_encoder.temporal_missing_mamba.history_aggregation.score.weight"
     ) == "enc.history_aggregation"
     assert group_of("anchor_decoder.x.weight") == "decoder"
     assert group_of("neighbor_prediction_head.0.weight") == "aux.neighbor_head"

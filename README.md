@@ -1,13 +1,13 @@
-# GAST-PF
+# MAST-PF
 
-GAST-PF 是面向**缺失历史直接未来预测**的研究代码库，核心方法为 **GAST**。正式实验为 `Clean / Easy / Hard` 三条件矩阵：`Clean` 使用 canonical ETH/UCY leave-one-scene-out（LOO）完整历史数据作参照，`Easy / Hard` 使用 TrajImpute 官方 release 的对应缺失构造模式；三条件均为 direct 预测（不使用外部插补器）。旧 TrajGap-Bench / Mixed 结果仅作历史归档，不作为正式协议或论文贡献。
+MAST-PF 是面向**缺失历史直接未来预测**的研究代码库，核心方法为 **MAST**。正式实验为 `Clean / Easy / Hard` 三条件矩阵：`Clean` 使用 canonical ETH/UCY leave-one-scene-out（LOO）完整历史数据作参照，`Easy / Hard` 使用 TrajImpute 官方 release 的对应缺失构造模式；三条件均为 direct 预测（不使用外部插补器）。旧 TrajGap-Bench / Mixed 结果仅作历史归档，不作为正式协议或论文贡献。
 
 | 项目 | 说明 |
 |---|---|
-| 方法 | `GAST`（Gap-Aware Spatio-Temporal Pedestrian Forecaster） |
-| 论文题目 | GAST：基于观测先验的时空缺失感知的行人轨迹预测 |
+| 方法 | `MAST`（Missingness-Aware Spatio-Temporal Trajectory Prediction） |
+| 论文题目 | MAST：基于观测先验的缺失感知时空轨迹预测 |
 | 数据集 | TrajImpute 官方 release 的 Easy / Hard；canonical ETH/UCY Clean LOO 作完整历史参照 |
-| 实验任务 | GAST direct prediction：直接使用缺失历史和有效性掩码，不使用外部插补器 |
+| 实验任务 | MAST direct prediction：直接使用缺失历史和有效性掩码，不使用外部插补器 |
 | 任务 | 8 帧历史（显式缺失掩码）→ 12 帧未来，`K=20` |
 | 指标 | `minADE20` / `minFDE20` |
 
@@ -15,37 +15,37 @@ GAST-PF 是面向**缺失历史直接未来预测**的研究代码库，核心�
 
 ## 方法概览
 
-GAST 由观测感知编码器（`ObservationAwareEncoder`）和缺失感知锚点解码器（`GapAwareAnchorDecoder`）组成。编码器根据有效性掩码和缺失时长构造观测先验及其强度，并把两者分别用于空间侧的源资格约束和时间侧的输入调制与历史状态聚合：
+MAST 由观测感知编码器（`ObservationAwareEncoder`）和缺失感知锚点解码器（`MissingAwareAnchorDecoder`）组成。编码器根据有效性掩码和缺失时长构造观测先验及其强度，并把两者分别用于空间侧的源资格约束和时间侧的输入调制与历史状态聚合：
 
 ```text
-GAST
+MAST
 ├── 观测感知编码器        ObservationAwareEncoder
 │   ├── 逐帧交互建模        几何偏置 + 源资格掩码的关系注意力
 │   └── 观测先验强度加权的时序聚合
 │       ├── 强度调制的因果 Mamba
 │       └── 强度加权历史状态聚合
-└── 缺失感知锚点解码器    GapAwareAnchorDecoder
+└── 缺失感知锚点解码器    MissingAwareAnchorDecoder
     ├── 锚点状态：末次有效观测 + 实际预测间隔
     ├── 模式查询 → 场景交叉注意力 → 终点偏移
     ├── 时间条件化轨迹生成（线性路径 + 衰减残差）
     └── 基于 ADE winner 指派的 Best-of-K Regression Loss + 邻居辅助预测
 ```
 
-锚点条件化解码与轨迹级模式排序是 GAST 的内置设计。当前消融仅针对观测感知编码器，解码器保持完整配置，不做解码器消融；正式 Clean/Easy/Hard direct runner、评估器与结果汇总见「训练与评估」。
+锚点条件化解码与轨迹级模式排序是 MAST 的内置设计。当前消融仅针对观测感知编码器，解码器保持完整配置，不做解码器消融；正式 Clean/Easy/Hard direct runner、评估器与结果汇总见「训练与评估」。
 
 | `--variant` | 关闭的组件 |
 |---|---|
-| `GAST` | —（完整方法） |
-| `GAST-no-interaction-bias` | 逐帧几何偏置 |
-| `GAST-no-source-filter` | 源资格掩码 |
-| `GAST-no-state-strength-modulation` | Mamba 输入强度调制 |
-| `GAST-content-only-history-aggregation` | 历史聚合中的强度加权 |
+| `MAST` | —（完整方法） |
+| `MAST-no-interaction-bias` | 逐帧几何偏置 |
+| `MAST-no-source-filter` | 源资格掩码 |
+| `MAST-no-state-strength-modulation` | Mamba 输入强度调制 |
+| `MAST-content-only-history-aggregation` | 历史聚合中的强度加权 |
 
 ## 环境安装
 
 ```bash
-conda create -n gast-pf python=3.10
-conda activate gast-pf
+conda create -n mast-pf python=3.10
+conda activate mast-pf
 pip install torch==2.2.2 torchvision==0.17.2 torchaudio==2.2.2 --index-url https://download.pytorch.org/whl/cu121
 pip install -r requirements.txt
 
@@ -71,16 +71,16 @@ pip install mamba-ssm
 ```bash
 # 正式实验：三条件矩阵（Clean / Easy / Hard 各跑一次）
 PYTHONNOUSERSITE=1 PYTHONPATH=. python scripts/训练与评估/run_trajimpute_experiments.py \
-    --protocol easy --variant GAST \
+    --protocol easy --variant MAST \
     --scenes ETH HOTEL UNIV ZARA1 ZARA2 \
     --seed 2024 --gpu 2 \
-    --output-root outputs/gast_conditions_easy
+    --output-root outputs/mast_conditions_easy
 
 # Clean 条件（canonical ETH/UCY LOO）：改 --protocol clean 即可，数据根目录默认指向
 #   /home/lbh/datasets/trajectory_prediction/eth_ucy/original
 # Hard 条件：改 --protocol hard，数据来自 TrajImpute 官方 release 的 hard 缺失构造
 
-# 消融：换 --variant 即可，如 --variant GAST-no-source-filter
+# 消融：换 --variant 即可，如 --variant MAST-no-source-filter
 # smoke 试跑：加 --smoke，默认只跑 2 个 batch（--limit-batches 控制）
 ```
 
@@ -91,12 +91,12 @@ PYTHONNOUSERSITE=1 PYTHONPATH=. python scripts/训练与评估/run_trajimpute_ex
 python scripts/结果分析/evaluate_trajimpute_direct.py \
     --data-root /home/lbh/TrajImpute/dataset/TrajImpute \
     --scene ETH-M --difficulty Easy --condition Easy --protocol easy \
-    --split test --variant GAST --K 20 --seed 2024 \
+    --split test --variant MAST --K 20 --seed 2024 \
     --checkpoint <path/to/checkpoint.ckpt> \
     --output-root <output_dir>
 
 # 结果汇总（Clean/Easy/Hard 矩阵）
-python scripts/结果分析/summarize_trajimpute.py --root outputs/gast_conditions
+python scripts/结果分析/summarize_trajimpute.py --root outputs/mast_conditions
 
 # 通用 checkpoint 评估
 python eval.py checkpoint='/path/to/ckpt' test=true
@@ -137,9 +137,9 @@ outputs/              训练与评估产物（逐场景 results.json）
 
 指标为 minADE20 / minFDE20（米，越低越好）。
 
-当前表暂只报告 GAST 的 direct 结果，不进行模型间排名。GAST 单元格为 revision `81e9a9c` 下 seed 2025/2026 两次正式实验的逐场景均值；模型直接使用缺失历史和有效性信息，不使用外部插补器。
+当前表仅列出改名之前以 GAST 标识保存的 direct 历史结果，不代表 MAST 新名称下重新训练或重新评估的结果，也不进行模型间排名。历史单元格来自 revision `81e9a9c` 下 seed 2025/2026 两次正式实验；目录、artifact 与生成器按原始 GAST 标识保留以确保可追溯。
 
-| 场景 | 条件 | GAST (direct, 2-seed mean) |
+| 场景 | 条件 | GAST（改名前历史结果） |
 |---|---|---:|
 | ETH | Clean | 0.3571/0.5516 |
 | ETH | Easy | 0.4838/0.7785 |
@@ -161,7 +161,7 @@ outputs/              训练与评估产物（逐场景 results.json）
 
 每个场景等权；指标越低越好。
 
-| 条件 | GAST (2-seed mean) |
+| 条件 | GAST（改名前历史结果） |
 |---|---:|
 | Clean | 0.1898/0.3045 |
 | Easy | 0.2449/0.4074 |
@@ -169,9 +169,9 @@ outputs/              训练与评估产物（逐场景 results.json）
 
 **口径说明**
 
-- Direct 表仅报告 GAST 在 Clean / Easy / Hard 下的结果；Clean 为完整历史参照，Easy/Hard 为 TrajImpute 官方缺失构造模式。
-- GAST 使用 revision `81e9a9c` 下 seed 2025/2026 的两种子均值；逐场景和五场景等权均值均从对应 `results.json` 生成。
-- 本表由 `scripts/结果分析/gen_readme_comparison.py` 生成，可从 GAST `results.json` 刷新。
+- 表中 GAST 是改名之前写入的历史 artifact 标签；本文当前方法名称为 MAST。Clean 为完整历史参照，Easy/Hard 为 TrajImpute 官方缺失构造模式。
+- 历史 GAST 结果使用 revision `81e9a9c` 下 seed 2025/2026 的两种子均值；逐场景和五场景等权均值均从原始 `results.json` 生成。
+- 本表由 `scripts/结果分析/gen_readme_comparison.py` 生成，校验时依赖原始 GAST artifact 元数据。
 
 ## 历史多种子
 
@@ -187,11 +187,11 @@ outputs/              训练与评估产物（逐场景 results.json）
 ## 方法名称
 
 ```text
-GAST = Gap-Aware Spatio-Temporal Pedestrian Forecaster
-中文：缺失间隔感知时空行人轨迹预测模型
-GAST 为完整方法唯一名称；缺失感知锚点解码与轨迹级模式排序属于其内置设计
+MAST = Missingness-Aware Spatio-Temporal Trajectory Prediction
+中文：缺失感知时空轨迹预测模型
+MAST 为完整方法唯一名称；缺失感知锚点解码与轨迹级模式排序属于其内置设计
 TrajImpute 是官方数据来源；本文正式实验条件为 Clean / Easy / Hard direct
-`GAST-PF` 是代码仓库名；本文方法统一称为 GAST
+`MAST-PF` 是代码仓库名；本文方法统一称为 MAST
 ```
 
 致谢：[mamba-ssm](https://github.com/state-spaces/mamba)、[Forecast-MAE](https://github.com/jchengai/forecast-mae)、[StreamPETR](https://github.com/exiawsh/StreamPETR)

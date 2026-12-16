@@ -9,8 +9,12 @@ sys.path.insert(0, str(REPO))
 from scripts.训练与评估.run_trajimpute_experiments import (
     DEFAULT_VARIANT,
     VARIANTS as TRAIN_VARIANTS,
+    _LEGACY_VARIANT_ALIASES as TRAIN_ALIASES,
 )
-from scripts.结果分析.evaluate_trajimpute_direct import VARIANTS as EVAL_VARIANTS
+from scripts.结果分析.evaluate_trajimpute_direct import (
+    VARIANTS as EVAL_VARIANTS,
+    LEGACY_VARIANT_ALIASES as EVAL_ALIASES,
+)
 from docs.tools import gen_leaderboard_tables
 
 SWITCHES = {
@@ -22,25 +26,28 @@ SWITCHES = {
     "use_last_valid_anchor",
 }
 EXPECTED_VARIANTS = {
-    "GAST",
-    "GAST-no-interaction-bias",
-    "GAST-no-source-filter",
-    "GAST-no-state-strength-modulation",
-    "GAST-content-only-history-aggregation",
+    "MAST",
+    "MAST-no-interaction-bias",
+    "MAST-no-source-filter",
+    "MAST-no-state-strength-modulation",
+    "MAST-content-only-history-aggregation",
 }
 
 
 def test_training_and_evaluation_share_single_switch_ablation_configs():
-    assert DEFAULT_VARIANT == "GAST"
+    assert DEFAULT_VARIANT == "MAST"
     assert set(TRAIN_VARIANTS) == EXPECTED_VARIANTS
     assert TRAIN_VARIANTS == EVAL_VARIANTS
+    assert TRAIN_ALIASES == EVAL_ALIASES
+    assert TRAIN_ALIASES["GAST"] == "MAST"
+    assert TRAIN_ALIASES["GAST-no-source-filter"] == "MAST-no-source-filter"
 
-    assert all(TRAIN_VARIANTS["GAST"][switch] is True for switch in SWITCHES)
+    assert all(TRAIN_VARIANTS["MAST"][switch] is True for switch in SWITCHES)
     expected_disabled = {
-        "GAST-no-interaction-bias": "use_interaction_bias",
-        "GAST-no-source-filter": "use_source_filter",
-        "GAST-no-state-strength-modulation": "use_observation_prior_strength_modulation",
-        "GAST-content-only-history-aggregation": (
+        "MAST-no-interaction-bias": "use_interaction_bias",
+        "MAST-no-source-filter": "use_source_filter",
+        "MAST-no-state-strength-modulation": "use_observation_prior_strength_modulation",
+        "MAST-content-only-history-aggregation": (
             "use_observation_prior_strength_history_aggregation"
         ),
     }
@@ -50,9 +57,9 @@ def test_training_and_evaluation_share_single_switch_ablation_configs():
         assert disabled == expected
 
 
-def test_hydra_model_defaults_enable_full_gast():
+def test_hydra_model_defaults_enable_full_mast():
     config = yaml.safe_load(
-        (REPO / "conf/model/gast_model_forecast.yaml").read_text()
+        (REPO / "conf/model/mast_model_forecast.yaml").read_text()
     )
     model = config["target"]["model"]
     assert all(model[switch] is True for switch in SWITCHES)

@@ -44,7 +44,7 @@ if only_old or only_new:
     # keys onto the current names before loading.
     REMAP = [
         ("framewise_interaction.", "spatial_interaction."),
-        ("observation_prior_strength_aggregation.", "temporal_gap_mamba."),
+        ("observation_prior_strength_aggregation.", "temporal_missing_mamba."),
     ]
     remapped = {}
     for k, v in blob["state_dict"].items():

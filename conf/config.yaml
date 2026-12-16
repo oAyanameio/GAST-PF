@@ -1,7 +1,7 @@
-# 主入口默认配置：GAST TrajImpute 直接缺失预测。
+# 主入口默认配置：MAST TrajImpute 直接缺失预测。
 defaults:
   - datamodule: trajimpute
-  - model: gast_model_forecast
+  - model: mast_model_forecast
 
 hydra:
   run:
@@ -43,7 +43,7 @@ limit_test_batches:
 log_model: all
 test: false
 
-model_version: 'GAST'
+model_version: 'MAST'
 
 model:
   target:

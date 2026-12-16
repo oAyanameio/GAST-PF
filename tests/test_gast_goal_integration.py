@@ -4,7 +4,7 @@ import torch
 
 @pytest.mark.skipif(
     not torch.cuda.is_available(),
-    reason="GAST Mamba forward requires CUDA",
+    reason="MAST Mamba forward requires CUDA",
 )
 def test_gast_forward_uses_goal_guided_decoder_as_base_design():
     try:

@@ -10,7 +10,7 @@
 
 ## 正式结果
 
-- [GAST direct 实验结果](../../README.md#direct-实验结果)：收录统一代码 revision 下 GAST seed 2025/2026 的逐场景均值与五场景等权平均；当前暂不进行模型间排名，论文 impute-then-predict 数值作为独立参考。
+- [MAST direct 实验结果](../../README.md#direct-实验结果)：收录以历史 GAST 标识保存的 seed 2025/2026 逐场景均值与五场景等权平均；当前暂不进行模型间排名，论文 impute-then-predict 数值作为独立参考。
 - [历史多种子结果](../../README.md#历史多种子)：收录 seed 2024/2025/2026 的完整五场景结果；seed 2024 跨旧 revision，不用于当前 direct 主表或纯 seed 方差解释。
 - 正式结果仍须能追溯到带有 `condition`、`protocol`、`split`、`seed`、`K` 和代码 revision 的 `results.json` 及对应 manifest。
 

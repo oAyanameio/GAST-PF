@@ -79,7 +79,7 @@ def agg(rows, key_fields):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--root", default="outputs/gast_conditions")
+    ap.add_argument("--root", default="outputs/mast_conditions")
     args = ap.parse_args()
     root = Path(args.root)
     all_rows = collect(root)
@@ -125,7 +125,7 @@ def main():
         w.writerows(rows)
 
     # comparison.md：明细与聚合表
-    md = ["# GAST Clean/Easy/Hard direct prediction results\n"]
+    md = ["# MAST Clean/Easy/Hard direct prediction results\n"]
     md.append("数据来源：`" + str(root) + "`；训练与评估均为 direct 重训，K=20；")
     md.append("每个条件使用其独立数据源与 train/val/test 划分；所有误差指标越低越好。\n")
 

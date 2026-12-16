@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 规划将正式实验从旧 TrajGap-Bench/Mixed 迁移到 TrajImpute 官方 Easy/Hard direct 数据条件，并加入 GAST 的 canonical Clean LOO 参照与逐场景结果表。
+**Goal:** 规划将正式实验从旧 TrajGap-Bench/Mixed 迁移到 TrajImpute 官方 Easy/Hard direct 数据条件，并加入 MAST 的 canonical Clean LOO 参照与逐场景结果表。
 
 **Architecture:** 保留现有 TrajImpute pkl 读取和 direct 模型 batch contract，新增显式的 Easy/Hard protocol namespace；Clean 使用独立的 canonical ETH/UCY LOO 数据适配层，不能由 Easy 的 zero-missing 样本替代。训练 runner、评估器和结果生成器通过显式 `condition`、`protocol`、`split`、`K` 和 `manifest` 字段隔离三种条件，旧 TrajGap-Bench/Mixed artifact 只作为历史数据。
 
@@ -17,7 +17,7 @@
 - Clean 使用原始 ETH/UCY canonical leave-one-scene-out（LOO）split：每个 fold 用其余四个场景 train/val，留出一个场景 test；Easy test 的 `missing=0` 复制块只作诊断，不能替代 Clean。Clean 只作完整历史参照，不作与 Easy/Hard 的严格因果退化对照。
 - direct 模型不使用外部插补器，也不使用未来真值填补历史；未来只作为监督和评估目标。
 - 所有正式预测实验固定 `K=20`；改变 K 必须重新训练。
-- GAST checkpoint 使用最终预测头的 `val_new_minFDE20` 选点；任何外部方法保留原生选点规则时，必须写入 manifest 和表注。
+- MAST checkpoint 使用最终预测头的 `val_new_minFDE20` 选点；任何外部方法保留原生选点规则时，必须写入 manifest 和表注。
 - 主表按场景分组并列出 `Clean`、`Easy`、`Hard` 条件，单元格显示 `minADE20/minFDE20`；机器可读 artifact 保留完整指标语义。
 - **术语口径：** 数据集名沿用 **TrajImpute**；`easy` / `hard` 称为**缺失构造模式（modes）**；本文条件名固定为 `Clean` / `Easy` / `Hard`。
 - **表注必须写明：** (a) 本文直接以带掩码的缺失历史为输入，不使用插补器；(b) Easy/Hard 对应 TrajImpute 的 easy/hard 缺失构造模式，Clean 是独立 canonical ETH/UCY LOO 完整历史参照。
@@ -219,7 +219,7 @@
 
 ---
 
-### Task 4: 完成 GAST 三条件端到端 smoke，不启动正式长训练
+### Task 4: 完成 MAST 三条件端到端 smoke，不启动正式长训练
 
 **Files:**
 - Modify: `tests/test_trajimpute_protocol_matrix.py`
@@ -240,7 +240,7 @@
 
   ```bash
   PYTHONNOUSERSITE=1 PYTHONPATH=. python scripts/训练与评估/run_trajimpute_experiments.py \
-    --protocol trajimpute-easy --variant GAST --scenes ETH-M \
+    --protocol trajimpute-easy --variant MAST --scenes ETH-M \
     --seed 2024 --gpu 3 --epochs 1 --smoke --limit-batches 2 \
     --output-root outputs/smoke/trajimpute_easy
   ```
@@ -328,7 +328,7 @@
 
 ---
 
-### Task 6: 冻结正式矩阵并执行 GAST Clean/Easy/Hard 重跑
+### Task 6: 冻结正式矩阵并执行 MAST Clean/Easy/Hard 重跑
 
 **Files:**
 - Create: `docs/experiments/trajimpute_direct_execution_manifest.yaml`
@@ -344,7 +344,7 @@
 
   写入：`condition ∈ {Clean, Easy, Hard}`、五个 scene、方法集合、seed 集合、K=20、epoch、batch、precision、lr、weight decay、monitor、source manifest hash、代码 revision、GPU lane、输出 root、external method selection rules 和停止/判负规则。正式矩阵不得在看到 test 结果后改变。
 
-- [ ] **Step 2: 先执行 GAST 单条件五场景 screening，再决定确认 seed。**
+- [ ] **Step 2: 先执行 MAST 单条件五场景 screening，再决定确认 seed。**
 
   每个 condition 使用独立 output root；Clean 每个 held-out scene 遵守 canonical LOO，Easy/Hard 每个 scene 使用对应官方 release。screening 只用于发现 plumbing/训练问题，不能写入论文主表。
 

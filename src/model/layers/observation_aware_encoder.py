@@ -1,13 +1,13 @@
 """观测感知编码器（Observation-Aware Encoder, OAE）。
 
-本模块是 GAST 编码侧的对外统一接口。它把观测先验构造、逐帧交互和历史时序
+本模块是 MAST 编码侧的对外统一接口。它把观测先验构造、逐帧交互和历史时序
 聚合收拢到一个具名模块中，并将相关量打包为结构化输出，供上层记录和分析：
 
     ObservationAwareEncoder
     ├── prior construction        观测先验构造（资格 s、间隔 δ、强度 γ）
     ├── spatial_interaction  SpatialInteractionAwareModule
-    │   空间交互（含缺失上下文令牌 GCT 与消息源筛选）
-    └── TemporalGapAwareMamba
+    │   空间交互（含缺失上下文令牌 MCT 与消息源筛选）
+    └── TemporalMissingAwareMamba
                                   强度加权时序编码与历史状态聚合
 
 对外只暴露 ``forward(...) -> OAEOutput``，其中 ``actor_tokens`` 与原
@@ -17,7 +17,7 @@
 
 命名约定（论文与代码对应）：
 - 观测感知编码器 → ObservationAwareEncoder (OAE)
-- 缺失感知锚点解码器 → GapAwareAnchorDecoder (GAAD)
+- 缺失感知锚点解码器 → MissingAwareAnchorDecoder (MAAD)
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ import torch.nn as nn
 
 from .observation_state_encoder import (
     SpatialInteractionAwareModule,
-    TemporalGapAwareMamba,
+    TemporalMissingAwareMamba,
     build_observation_prior,
 )
 
@@ -98,7 +98,7 @@ class ObservationAwareEncoder(nn.Module):
         embed_dim: 隐藏维度。
         num_heads: 空间交互的注意力头数。
         depth: Mamba 时序编码块数。
-        operator: 缺失上下文令牌（GCT）的行人维池化算子，``mean`` / ``sum`` / ``max``。
+        operator: 缺失上下文令牌（MCT）的行人维池化算子，``mean`` / ``sum`` / ``max``。
         p_dropout: dropout 比例。
         drop_path: 随机深度比例。
         use_interaction_bias: 是否启用相对关系特征构造的注意力偏置。
@@ -113,7 +113,7 @@ class ObservationAwareEncoder(nn.Module):
         embed_dim: int = 128,  # 空间/时序编码使用的隐藏维度 C。
         num_heads: int = 8,  # 空间交互注意力头数。
         depth: int = 4,  # 时序 Mamba block 数量。
-        operator: str = "max",  # GCT 聚合 actor 维特征的算子：mean/sum/max。
+        operator: str = "max",  # MCT 聚合 actor 维特征的算子：mean/sum/max。
         p_dropout: float = 0.2,  # 普通 dropout 概率。
         drop_path: float = 0.2,  # Mamba block 的随机深度概率。
         use_interaction_bias: bool = True,  # 是否用相对运动特征生成注意力偏置。
@@ -125,7 +125,7 @@ class ObservationAwareEncoder(nn.Module):
         self.input_dim = input_dim  # 保存每帧输入特征数，便于检查/记录模型结构。
         self.embed_dim = embed_dim  # 保存空间与时序模块共同使用的隐藏通道数。
 
-        # 环节一：逐帧空间交互（内部构造缺失上下文令牌（Gap Context Token, GCT） 并做消息源筛选）
+        # 环节一：逐帧空间交互（内部构造缺失上下文令牌（Missing Context Token, MCT） 并做消息源筛选）
         self.spatial_interaction = SpatialInteractionAwareModule(  # 先在每一帧沿 actor 维建模社交交互。
             input_dim,
             embed_dim,
@@ -137,8 +137,8 @@ class ObservationAwareEncoder(nn.Module):
         )
 
         # 环节二：先验强度加权的时序编码与历史聚合
-        self.temporal_gap_mamba = (  # 再沿每个 actor 的时间轴编码，并聚合历史状态。
-            TemporalGapAwareMamba(
+        self.temporal_missing_mamba = (  # 再沿每个 actor 的时间轴编码，并聚合历史状态。
+            TemporalMissingAwareMamba(
                 embed_dim,
                 depth=depth,
                 p_dropout=p_dropout,
@@ -160,6 +160,7 @@ class ObservationAwareEncoder(nn.Module):
     # 旧 checkpoint 中的参数名前缀 -> 当前参数名前缀。
     # 术语重命名后仍需能严格加载历史权重。
     _LEGACY_STATE_DICT_PREFIXES = (
+        ("temporal_gap_mamba.", "temporal_missing_mamba."),
         ("state_strength_decay_logit", "observation_prior_strength_decay_logit"),
         ("state_strength_aggregation.", "observation_prior_strength_aggregation."),
         (
@@ -169,7 +170,7 @@ class ObservationAwareEncoder(nn.Module):
         ("framewise_interaction.", "spatial_interaction."),
         (
             "observation_prior_strength_aggregation.",
-            "temporal_gap_mamba.",
+            "temporal_missing_mamba.",
         ),
     )
 
@@ -315,7 +316,7 @@ class ObservationAwareEncoder(nn.Module):
         )
 
         # 环节三：先验强度调制的时序编码与历史状态聚合
-        actor_tokens, _ = self.temporal_gap_mamba(  # 沿时间编码并按先验强度聚合历史状态。
+        actor_tokens, _ = self.temporal_missing_mamba(  # 沿时间编码并按先验强度聚合历史状态。
             interaction_states, prior_strength
         )
         actor_tokens = actor_tokens * (~key_padding).unsqueeze(-1).to(  # 将 padding actor 的最终表示强制清零。

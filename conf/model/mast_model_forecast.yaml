@@ -1,4 +1,4 @@
-name: gast
+name: mast
 
 target:
   _target_: src.model.forecasting_module.ForecastingLightningModule

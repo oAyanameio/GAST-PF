@@ -1,9 +1,9 @@
-"""GAST Clean/Easy/Hard direct prediction evaluator.
+"""MAST Clean/Easy/Hard direct prediction evaluator.
 
 The evaluator reads the condition-specific test split without imputation:
   PYTHONPATH=. python scripts/结果分析/evaluate_trajimpute_direct.py \
       --checkpoint outputs/.../checkpoints/xxx.ckpt \
-      --scene ETH --condition Easy --split test --K 20 --variant GAST
+      --scene ETH --condition Easy --split test --K 20 --variant MAST
 
 Outputs are written below the runner-owned condition directory.
 层级：scene/split/missing_count/variant/seed；K 显式写入 meta；
@@ -21,7 +21,12 @@ import torch
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 LEGACY_VARIANT_ALIASES = {
-    "GAST-content-only-readout": "GAST-content-only-history-aggregation",
+    "GAST": "MAST",
+    "GAST-no-interaction-bias": "MAST-no-interaction-bias",
+    "GAST-no-source-filter": "MAST-no-source-filter",
+    "GAST-no-state-strength-modulation": "MAST-no-state-strength-modulation",
+    "GAST-content-only-history-aggregation": "MAST-content-only-history-aggregation",
+    "GAST-content-only-readout": "MAST-content-only-history-aggregation",
 }
 
 from src.datamodule.ethucy_clean_dataset import EthUcyCleanDataset  # noqa: E402
@@ -32,7 +37,7 @@ from src.datamodule.trajimpute_dataset import (  # noqa: E402
 from src.evaluation.trajimpute_direct import DirectEvaluator, save_results  # noqa: E402
 
 VARIANTS = {
-    "GAST": {
+    "MAST": {
         "encoder_depth": 4,
         "interaction_operator": "max",
         "others_loss_weight": 0.1,
@@ -43,7 +48,7 @@ VARIANTS = {
         "use_goal_guidance": True,
         "use_last_valid_anchor": True,
     },
-    "GAST-no-interaction-bias": {
+    "MAST-no-interaction-bias": {
         "encoder_depth": 4, "interaction_operator": "max",
         "others_loss_weight": 0.1,
         "use_interaction_bias": False, "use_source_filter": True,
@@ -51,7 +56,7 @@ VARIANTS = {
         "use_goal_guidance": True,
         "use_last_valid_anchor": True,
     },
-    "GAST-no-source-filter": {
+    "MAST-no-source-filter": {
         "encoder_depth": 4, "interaction_operator": "max",
         "others_loss_weight": 0.1,
         "use_interaction_bias": True, "use_source_filter": False,
@@ -59,7 +64,7 @@ VARIANTS = {
         "use_goal_guidance": True,
         "use_last_valid_anchor": True,
     },
-    "GAST-no-state-strength-modulation": {
+    "MAST-no-state-strength-modulation": {
         "encoder_depth": 4, "interaction_operator": "max",
         "others_loss_weight": 0.1,
         "use_interaction_bias": True, "use_source_filter": True,
@@ -67,7 +72,7 @@ VARIANTS = {
         "use_goal_guidance": True,
         "use_last_valid_anchor": True,
     },
-    "GAST-content-only-history-aggregation": {
+    "MAST-content-only-history-aggregation": {
         "encoder_depth": 4, "interaction_operator": "max",
         "others_loss_weight": 0.1,
         "use_interaction_bias": True, "use_source_filter": True,
@@ -230,8 +235,8 @@ def main():
     ap.add_argument("--split", default="test", choices=["train", "val", "test"])
     ap.add_argument(
         "--variant",
-        default="GAST",
-        choices=list(VARIANTS),
+        default="MAST",
+        choices=list(VARIANTS) + list(LEGACY_VARIANT_ALIASES),
     )
     ap.add_argument("--K", type=int, default=20)
     ap.add_argument("--seed", type=int, default=2024)
@@ -244,6 +249,7 @@ def main():
     ap.add_argument("--output-root", required=True)
     ap.add_argument("--device", default="cuda:0")
     args = ap.parse_args()
+    args.variant = LEGACY_VARIANT_ALIASES.get(args.variant, args.variant)
     if args.K != 20:
         raise SystemExit("Clean/Easy/Hard direct evaluation requires K=20")
 
@@ -298,7 +304,7 @@ def main():
         "variant": args.variant,
         "seed": args.seed,
         "K": args.K,
-        "evaluator": "scripts/结果分析/evaluate_trajimpute_direct.py (GAST direct prediction)",
+        "evaluator": "scripts/结果分析/evaluate_trajimpute_direct.py (MAST direct prediction)",
         "git_revision": get_git_revision(),
         "untrained_smoke": bool(args.untrained),
         "checkpoint": ckpt_info,

@@ -1,12 +1,12 @@
 import torch
 import torch.nn as nn
-from .layers.gap_aware_anchor_decoder import GapAwareAnchorDecoder
+from .layers.gap_aware_anchor_decoder import MissingAwareAnchorDecoder
 from .layers.observation_aware_encoder import ObservationAwareEncoder
 
 
 # Actor-centric trajectory forecaster.
 class TrajectoryForecaster(nn.Module):
-    """组装 GAST：基于观测先验的时空缺失感知的行人轨迹预测模型。"""
+    """组装 MAST：基于观测先验的时空缺失感知的行人轨迹预测模型。"""
 
     def __init__(
         self,
@@ -54,8 +54,8 @@ class TrajectoryForecaster(nn.Module):
         )
         encoder_rng_state = torch.random.get_rng_state()
 
-        # 缺失感知锚点解码器（GAAD）。
-        self.anchor_decoder = GapAwareAnchorDecoder(
+        # 缺失感知锚点解码器（MAAD）。
+        self.anchor_decoder = MissingAwareAnchorDecoder(
             future_steps=future_steps,
             dim=embed_dim,
             num_modes=num_modes,

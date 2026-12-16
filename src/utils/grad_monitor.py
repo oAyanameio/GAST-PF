@@ -26,10 +26,10 @@ _GROUP_RULES = (
     ("observation_encoder.spatial_interaction", "enc.interaction"),
     ("observation_encoder.observation_prior_strength_decay_logit", "enc.observation_prior_strength"),
     (
-        "observation_encoder.temporal_gap_mamba.history_aggregation",
+        "observation_encoder.temporal_missing_mamba.history_aggregation",
         "enc.history_aggregation",
     ),
-    ("observation_encoder.temporal_gap_mamba.mamba", "enc.mamba"),
+    ("observation_encoder.temporal_missing_mamba.mamba", "enc.mamba"),
     ("observation_encoder", "enc.other"),
     ("anchor_decoder", "decoder"),
     ("neighbor_prediction_head", "aux.neighbor_head"),

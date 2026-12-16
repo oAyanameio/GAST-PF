@@ -73,19 +73,19 @@ def test_content_only_history_aggregation_uses_scores_without_prior_strength_wei
     assert torch.allclose(output, expected)
 
 
-def test_gast_uses_complete_observation_prior_stages():
+def test_mast_uses_complete_observation_prior_stages():
     gast = ObservationPriorEncoder(embed_dim=16, num_heads=4, depth=1)
     assert isinstance(gast.spatial_interaction, SpatialInteractionAwareModule)
     assert hasattr(gast.spatial_interaction, "interaction_bias")
     assert hasattr(
-        gast.temporal_gap_mamba.history_aggregation,
+        gast.temporal_missing_mamba.history_aggregation,
         "score",
     )
-    blocks = gast.temporal_gap_mamba.mamba.mamba_blocks
+    blocks = gast.temporal_missing_mamba.mamba.mamba_blocks
     assert len(blocks) == 1
 
 
-def test_gast_structural_switches_disable_their_target_components():
+def test_mast_structural_switches_disable_their_target_components():
     gast = ObservationPriorEncoder(
         embed_dim=16,
         num_heads=4,
@@ -99,18 +99,18 @@ def test_gast_structural_switches_disable_their_target_components():
     assert gast.spatial_interaction.use_source_filter is False
     assert gast.spatial_interaction.interaction_bias is None
     assert (
-        gast.temporal_gap_mamba.mamba
+        gast.temporal_missing_mamba.mamba
         .use_observation_prior_strength_modulation
         is False
     )
     assert (
-        gast.temporal_gap_mamba.history_aggregation
+        gast.temporal_missing_mamba.history_aggregation
         .use_observation_prior_strength_history_aggregation
         is False
     )
 
 
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="GAST Mamba forward requires CUDA")
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="MAST Mamba forward requires CUDA")
 def test_observation_prior_encoder_outputs_are_finite_and_zero_padding_actors():
     device = torch.device("cuda")
     torch.manual_seed(4)
@@ -137,6 +137,21 @@ def test_observation_prior_encoder_outputs_are_finite_and_zero_padding_actors():
     assert torch.equal(output[:, 2], torch.zeros_like(output[:, 2]))
 
 
+
+def test_old_temporal_gap_checkpoint_prefix_loads_into_missing_named_module():
+    from src.model.layers.observation_state_encoder import ObservationPriorEncoder
+
+    model = ObservationPriorEncoder(embed_dim=16, num_heads=4, depth=1)
+    current = model.state_dict()
+    legacy = {}
+    for key, value in current.items():
+        old_key = key.replace("temporal_missing_mamba.", "temporal_gap_mamba.")
+        legacy[old_key] = value.clone()
+    result = model.load_state_dict(legacy, strict=True)
+    assert result.missing_keys == []
+    assert result.unexpected_keys == []
+
+
 def test_training_and_evaluation_expose_matching_structural_ablations():
     from scripts.训练与评估.run_trajimpute_experiments import (
         DEFAULT_VARIANT,
@@ -144,17 +159,17 @@ def test_training_and_evaluation_expose_matching_structural_ablations():
     )
     from scripts.结果分析.evaluate_trajimpute_direct import VARIANTS as eval_variants
 
-    assert DEFAULT_VARIANT == "GAST"
+    assert DEFAULT_VARIANT == "MAST"
     assert set(train_variants) == {
-        "GAST",
-        "GAST-no-interaction-bias",
-        "GAST-no-source-filter",
-        "GAST-no-state-strength-modulation",
-        "GAST-content-only-history-aggregation",
+        "MAST",
+        "MAST-no-interaction-bias",
+        "MAST-no-source-filter",
+        "MAST-no-state-strength-modulation",
+        "MAST-content-only-history-aggregation",
     }
     assert train_variants.keys() == eval_variants.keys()
-    assert train_variants["GAST"] == eval_variants["GAST"]
-    assert train_variants["GAST"]["encoder_depth"] == 4
+    assert train_variants["MAST"] == eval_variants["MAST"]
+    assert train_variants["MAST"]["encoder_depth"] == 4
     for variant in train_variants.values():
         assert all(
             key in variant
@@ -167,21 +182,21 @@ def test_training_and_evaluation_expose_matching_structural_ablations():
                 "use_last_valid_anchor",
             )
         )
-    assert train_variants["GAST-no-interaction-bias"]["use_interaction_bias"] is False
-    assert train_variants["GAST-no-source-filter"]["use_source_filter"] is False
-    assert train_variants["GAST-no-state-strength-modulation"]["use_observation_prior_strength_modulation"] is False
+    assert train_variants["MAST-no-interaction-bias"]["use_interaction_bias"] is False
+    assert train_variants["MAST-no-source-filter"]["use_source_filter"] is False
+    assert train_variants["MAST-no-state-strength-modulation"]["use_observation_prior_strength_modulation"] is False
     assert (
-        train_variants["GAST-content-only-history-aggregation"][
+        train_variants["MAST-content-only-history-aggregation"][
             "use_observation_prior_strength_history_aggregation"
         ]
         is False
     )
 
-def test_gast_yaml_uses_full_method_by_default():
+def test_mast_yaml_uses_full_method_by_default():
     import yaml
 
     config = yaml.safe_load(
-        (REPO / "conf/model/gast_model_forecast.yaml").read_text()
+        (REPO / "conf/model/mast_model_forecast.yaml").read_text()
     )
     model = config["target"]["model"]
     assert model["encoder_depth"] == 4
@@ -197,21 +212,21 @@ def test_gast_yaml_uses_full_method_by_default():
         assert model[switch] is True
 
 
-def test_forecaster_builds_only_the_gast_components():
+def test_forecaster_builds_only_the_mast_components():
     from src.model.trajectory_forecaster import TrajectoryForecaster
 
     model = TrajectoryForecaster(num_modes=4)
     assert hasattr(model, "observation_encoder")
     assert hasattr(model, "anchor_decoder")
-    assert not hasattr(model, "gast_scene_tail")
+    assert not hasattr(model, "mast_scene_tail")
 
 
-def test_current_gast_checkpoint_loads_into_gast(tmp_path):
+def test_legacy_gast_checkpoint_loads_into_mast(tmp_path):
     from scripts.结果分析.evaluate_trajimpute_direct import (
         build_model,
         load_checkpoint,
     )
-    source_model = build_model("GAST", num_modes=4)
+    source_model = build_model("MAST", num_modes=4)
     state_dict = {
         f"net.{key}": value for key, value in source_model.state_dict().items()
     }
@@ -227,10 +242,10 @@ def test_current_gast_checkpoint_loads_into_gast(tmp_path):
         },
         "meta": {"variant": "GAST"},
     }
-    checkpoint_path = tmp_path / "gast.ckpt"
+    checkpoint_path = tmp_path / "mast.ckpt"
     torch.save(checkpoint, checkpoint_path)
 
-    current_model = build_model("GAST", num_modes=4)
+    current_model = build_model("MAST", num_modes=4)
     missing, unexpected = load_checkpoint(current_model, checkpoint_path)
     assert missing == []
     assert unexpected == []
@@ -242,7 +257,7 @@ def test_legacy_gast_checkpoint_loads_after_history_aggregation_rename(tmp_path)
         load_checkpoint,
     )
 
-    source_model = build_model("GAST-content-only-history-aggregation", num_modes=4)
+    source_model = build_model("MAST-content-only-history-aggregation", num_modes=4)
     legacy_state_dict = {}
     for key, value in source_model.state_dict().items():
         key = key.replace(
@@ -272,7 +287,7 @@ def test_legacy_gast_checkpoint_loads_after_history_aggregation_rename(tmp_path)
     checkpoint_path = tmp_path / "legacy-gast.ckpt"
     torch.save(checkpoint, checkpoint_path)
 
-    current_model = build_model("GAST-content-only-history-aggregation", num_modes=4)
+    current_model = build_model("MAST-content-only-history-aggregation", num_modes=4)
     missing, unexpected = load_checkpoint(current_model, checkpoint_path)
     assert missing == []
     assert unexpected == []
@@ -282,7 +297,7 @@ def test_legacy_gast_checkpoint_loads_after_history_aggregation_rename(tmp_path)
         source_model.state_dict()[expected_key],
     )
 
-    pretrained_model = build_model("GAST-content-only-history-aggregation", num_modes=4)
+    pretrained_model = build_model("MAST-content-only-history-aggregation", num_modes=4)
     incompatible = pretrained_model.load_from_checkpoint(checkpoint_path)
     assert incompatible.missing_keys == []
     assert incompatible.unexpected_keys == []
